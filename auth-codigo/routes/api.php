@@ -2,7 +2,6 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\ContratacionController;
-use App\Http\Controllers\CorreoSimuladoController;
 use App\Http\Controllers\InternoController;
 use App\Http\Controllers\PerfilController;
 use Illuminate\Support\Facades\Route;
@@ -11,7 +10,6 @@ Route::middleware('gateway')->group(function () {
     Route::post('/registro', [AuthController::class, 'registro']);
     Route::post('/login', [AuthController::class, 'login']);
     Route::post('/contratacion', [ContratacionController::class, 'store']);
-    Route::get('/correo-simulado/{token}', [CorreoSimuladoController::class, 'show'])->where('token', '[A-Za-z0-9]{40}');
 
     Route::middleware('token')->group(function () {
         Route::post('/logout', [AuthController::class, 'logout']);
