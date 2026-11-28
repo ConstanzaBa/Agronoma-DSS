@@ -11,6 +11,7 @@ use App\Servicios\ValidadorEstancia;
 use App\Support\Respuesta;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class SiloController extends Controller
@@ -89,23 +90,49 @@ class SiloController extends Controller
 
         return response()->json($silo->toArray() + $stock->calcular($silo->id));
     }
-
-    public function update(Request $request, int $id): JsonResponse
+    public function update(Request $request, int $id, StockSilo $stock): JsonResponse
     {
         $silo = $this->buscar($request, $id);
         $datos = $request->validate($this->reglas());
-        $datos['temperatura_limite_c'] = $datos['temperatura_limite_c'] ?? 25;
+
+        // Si no se envía el límite de temperatura (o viene null), se conserva el actual:
+        // no se vuelve a aplicar el valor por defecto.
+        if (($datos['temperatura_limite_c'] ?? null) === null) {
+            unset($datos['temperatura_limite_c']);
+        }
 
         // La estancia del silo no se cambia al editar (se ignora cualquier establecimiento_id del body);
-        // se reconfirma con Campo la estancia ya guardada antes de modificar.
+        // se reconfirma con Campo la estancia ya guardada antes de modificar (fuera de la transacción:
+        // no se mantiene el bloqueo mientras se espera a Campo).
         if ($rechazo = $this->verificarEstancia($request, (int) $silo->establecimiento_id)) {
             return $rechazo;
         }
 
-        $silo->update($datos);
-        Log::info('Silo editado', ['id' => $silo->id]);
+        // Misma estrategia que los movimientos: se bloquea la fila del silo y, bajo bloqueo, se calcula el
+        // stock real. Así un movimiento simultáneo no puede dejar capacidad_tn < stock.
+        return DB::transaction(function () use ($request, $id, $datos, $stock) {
+            $silo = Silo::visiblesPara($request)->where('id', $id)->lockForUpdate()->firstOrFail();
 
-        return response()->json($silo);
+            $capacidad = round((float) $datos['capacidad_tn'], 2);
+
+            if ($capacidad !== round((float) $silo->capacidad_tn, 2)) {
+                $actual = $stock->calcular($silo->id)['stock_tn'];
+
+                if ($capacidad < $actual) {
+                    Log::warning('Edición rechazada: capacidad menor al stock', ['silo_id' => $silo->id, 'capacidad_tn' => $capacidad, 'stock_tn' => $actual]);
+
+                    return Respuesta::error('capacidad_menor_al_stock', 'La capacidad no puede ser menor al stock actual del silo', 422, [
+                        'stock_tn' => $actual,
+                        'capacidad_tn' => $capacidad,
+                    ]);
+                }
+            }
+
+            $silo->update($datos);
+            Log::info('Silo editado', ['id' => $silo->id]);
+
+            return response()->json($silo);
+        });
     }
 
     public function mediciones(Request $request, int $id, PublicadorEventos $publicador): JsonResponse
