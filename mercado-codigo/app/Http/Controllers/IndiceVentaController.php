@@ -15,7 +15,35 @@ use Illuminate\Support\Facades\Log;
 
 class IndiceVentaController extends Controller
 {
-    public function show(
+    /**
+     * GET: consulta pura. Devuelve el último índice ya calculado para el silo y la cuenta.
+     * No llama a Silos, no calcula, no guarda y no publica eventos.
+     */
+    public function show(Request $request, int $silo_id): JsonResponse
+    {
+        $ultimo = ResultadoIndiceVenta::deCuenta($request->attributes->get('cuenta_id'), $request->attributes->get('usuario_id'))
+            ->where('silo_id', $silo_id)
+            ->orderByDesc('calculado_en')
+            ->orderByDesc('id')
+            ->first();
+
+        if (! $ultimo) {
+            return Respuesta::error('sin_datos', 'Todavía no se calculó un índice de venta para este silo', 404);
+        }
+
+        return response()->json([
+            'silo_id' => $ultimo->silo_id,
+            'puntaje' => $ultimo->puntaje,
+            'veredicto' => $ultimo->veredicto,
+            'reglas_aplicadas' => $ultimo->reglas_aplicadas,
+            'calculado_en' => $ultimo->calculado_en->toIso8601String(),
+        ]);
+    }
+
+    /**
+     * POST: comando explícito. Es lo que antes hacía el GET: consulta Silos, calcula, guarda y publica el evento.
+     */
+    public function store(
         Request $request,
         int $silo_id,
         SilosCliente $silos,
@@ -52,7 +80,7 @@ class IndiceVentaController extends Controller
             'veredicto' => $resultado['veredicto'],
         ]));
 
-        return response()->json($resultado);
+        return response()->json($resultado, 201);
     }
 
     public function historial(Request $request, int $silo_id): JsonResponse
