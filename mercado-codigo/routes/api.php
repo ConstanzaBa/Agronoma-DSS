@@ -41,7 +41,6 @@ Route::middleware('gateway')->group(function () {
     });
 
     Route::post('/interno/actualizar-precios', [InternoController::class, 'actualizarPrecios']);
-    Route::post('/interno/simular/webhook-cotizacion', [InternoController::class, 'simularWebhook']);
 });
 
 // Sin X-Gateway-Secret: lo llama un tercero y se protege con la firma HMAC.
