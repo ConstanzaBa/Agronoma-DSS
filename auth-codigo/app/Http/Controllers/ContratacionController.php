@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\CorreoSimulado;
 use App\Models\Usuario;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Client\ConnectionException;
@@ -27,6 +26,17 @@ class ContratacionController extends Controller
 {
     public function store(Request $request): JsonResponse
     {
+        // La contraseña temporal solo puede salir por un transporte real. "log" la escribiría completa
+        // en el log y "array" la descartaría: se rechaza antes de crear nada (ni usuario ni cuenta en Campo).
+        if (in_array(config('mail.default'), ['log', 'array'], true)) {
+            Log::critical('Contratación rechazada: MAIL_MAILER no es un transporte real', ['mailer' => config('mail.default')]);
+
+            return response()->json([
+                'codigo' => 'servicio_no_disponible',
+                'mensaje' => 'No se pudo completar la contratación. No se creó nada; reintentá.',
+            ], 503);
+        }
+
         $datos = $request->validate([
             'nombre' => 'required|string|max:80',
             'apellido' => 'required|string|max:80',
@@ -117,8 +127,6 @@ class ContratacionController extends Controller
 
         // El usuario y la cuenta ya están confirmados. Recién ahora se envía el correo: si falla el commit
         // nunca sale un correo, y si falla el envío se anula la contratación de forma explícita.
-        $lectura = config('agrotech.demo_correo') ? Str::random(40) : null;
-
         $asunto = 'Te damos la bienvenida a Agrónoma: Tu acceso de administrador está listo';
         $cuerpo = "Hola, {$usuario->nombre}:\n\n"
             . "Tu cuenta en Agrónoma (Plan {$cuentaCampo['plan']}) fue creada.\n"
@@ -150,29 +158,13 @@ class ContratacionController extends Controller
             ], 503);
         }
 
-        // Solo modo demo: conserva la lectura del correo vía token. Es accesorio: si falla no se deshace nada.
-        if ($lectura) {
-            try {
-                CorreoSimulado::create([
-                    'token_lectura' => hash('sha256', $lectura),
-                    'destinatario' => $usuario->correo,
-                    'asunto' => $asunto,
-                    'cuerpo' => $cuerpo,
-                    'enviado_en' => now(),
-                ]);
-            } catch (Throwable $e) {
-                $lectura = null;
-                Log::warning('No se pudo guardar el correo de demo', ['usuario_id' => $usuarioId]);
-            }
-        }
-
         Log::info('Contratación completada', ['usuario_id' => $usuarioId, 'cuenta_id' => $cuentaCampo['id'], 'plan' => $cuentaCampo['plan']]);
 
         return response()->json([
             'cuenta' => ['id' => $cuentaCampo['id'], 'plan' => $cuentaCampo['plan']],
             'administrador' => $usuario->only(['id', 'nombre', 'apellido', 'correo', 'rol']),
             'mensaje' => 'Contratación realizada. Las credenciales fueron enviadas por correo.',
-        ] + ($lectura ? ['correo_simulado' => ['token' => $lectura]] : []), 201);
+        ], 201);
     }
 
     /** El correo falló tras el commit: se borra el usuario ya confirmado y se compensa la cuenta en Campo. */
