@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -34,7 +35,7 @@ class ContratacionController extends Controller
             'plan' => 'required|string|max:20',
         ]);
 
-        // Contraseña temporal propia de esta contratación. Solo existe en memoria hasta el correo simulado.
+        // Contraseña temporal propia de esta contratación. Solo existe en memoria hasta el envío del correo.
         $temporal = Str::password(16, symbols: false);
         $cuentaCampo = null;
         $usuarioId = null;
@@ -87,20 +88,8 @@ class ContratacionController extends Controller
             }
             $usuario->cuenta_id = $cuentaCampo['id'];
             $usuario->save();
-            $fase = 'correo';
-
-            $lectura = config('agrotech.demo_correo') ? Str::random(40) : null;
-
-            CorreoSimulado::create([
-                'token_lectura' => $lectura ? hash('sha256', $lectura) : null,
-                'destinatario' => $usuario->correo,
-                'asunto' => 'Bienvenido a Agrónoma: tus credenciales de administrador',
-                'cuerpo' => "Hola {$usuario->nombre},\n\nTu cuenta (plan {$cuentaCampo['plan']}) fue creada.\n"
-                    . "Usuario: {$usuario->correo}\nContraseña temporal: {$temporal}\n",
-                'enviado_en' => now(),
-            ]);
-
             DB::commit();
+            $fase = 'correo';
         } catch (UniqueConstraintViolationException $e) {
             $this->deshacer(null);
 
@@ -117,6 +106,7 @@ class ContratacionController extends Controller
                 'fase' => $fase,
                 'tipo' => $e instanceof ConnectionException ? 'conexion' : get_class($e),
                 'usuario_id' => $usuarioId,
+                'error' => $e->getMessage(),
             ]);
 
             return response()->json([
@@ -125,13 +115,76 @@ class ContratacionController extends Controller
             ], 503);
         }
 
+        // El usuario y la cuenta ya están confirmados. Recién ahora se envía el correo: si falla el commit
+        // nunca sale un correo, y si falla el envío se anula la contratación de forma explícita.
+        $lectura = config('agrotech.demo_correo') ? Str::random(40) : null;
+
+        $asunto = 'Te damos la bienvenida a Agrónoma: Tu acceso de administrador está listo';
+        $cuerpo = "Hola, {$usuario->nombre}:\n\n"
+            . "Tu cuenta en Agrónoma (Plan {$cuentaCampo['plan']}) fue creada.\n"
+            . "Usuario: {$usuario->correo}\n"
+            . "Contraseña temporal: {$temporal}\n\n"
+            . "Por seguridad, te pediremos que cambies la contraseña al ingresar por primera vez. "
+            . "Si no solicitaste esta cuenta, avisanos de inmediato.\n\n"
+            . "Saludos,\n"
+            . "Agrónoma";
+
+        try {
+            // Envío real por SMTP (config/mail.php).
+            Mail::raw($cuerpo, function ($mensaje) use ($usuario, $asunto) {
+                $mensaje->to($usuario->correo)->subject($asunto);
+            });
+        } catch (Throwable $e) {
+            $this->anularContratacion($usuarioId);
+
+            Log::error('Contratación fallida', [
+                'fase' => 'correo',
+                'tipo' => get_class($e),
+                'usuario_id' => $usuarioId,
+                'error' => $e->getMessage(),
+            ]);
+
+            return response()->json([
+                'codigo' => 'servicio_no_disponible',
+                'mensaje' => 'No se pudo completar la contratación. No se creó nada; reintentá.',
+            ], 503);
+        }
+
+        // Solo modo demo: conserva la lectura del correo vía token. Es accesorio: si falla no se deshace nada.
+        if ($lectura) {
+            try {
+                CorreoSimulado::create([
+                    'token_lectura' => hash('sha256', $lectura),
+                    'destinatario' => $usuario->correo,
+                    'asunto' => $asunto,
+                    'cuerpo' => $cuerpo,
+                    'enviado_en' => now(),
+                ]);
+            } catch (Throwable $e) {
+                $lectura = null;
+                Log::warning('No se pudo guardar el correo de demo', ['usuario_id' => $usuarioId]);
+            }
+        }
+
         Log::info('Contratación completada', ['usuario_id' => $usuarioId, 'cuenta_id' => $cuentaCampo['id'], 'plan' => $cuentaCampo['plan']]);
 
         return response()->json([
             'cuenta' => ['id' => $cuentaCampo['id'], 'plan' => $cuentaCampo['plan']],
             'administrador' => $usuario->only(['id', 'nombre', 'apellido', 'correo', 'rol']),
-            'mensaje' => 'Contratación realizada. Las credenciales fueron enviadas por correo (simulado).',
+            'mensaje' => 'Contratación realizada. Las credenciales fueron enviadas por correo.',
         ] + ($lectura ? ['correo_simulado' => ['token' => $lectura]] : []), 201);
+    }
+
+    /** El correo falló tras el commit: se borra el usuario ya confirmado y se compensa la cuenta en Campo. */
+    private function anularContratacion(int $usuarioId): void
+    {
+        try {
+            Usuario::whereKey($usuarioId)->delete();
+        } catch (Throwable $e) {
+            Log::critical('No se pudo borrar el usuario tras fallar el correo; revisar a mano', ['usuario_id' => $usuarioId]);
+        }
+
+        $this->deshacer($usuarioId);
     }
 
     /** Revierte lo local y, si Campo pudo haber creado la cuenta, la compensa (mejor esfuerzo, idempotente). */
