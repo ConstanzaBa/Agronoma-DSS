@@ -70,5 +70,8 @@ Route::middleware('gateway')->group(function () {
     Route::post('/interno/empleados/registrar', [EmpleadoInternoController::class, 'registrar']);
     Route::delete('/interno/empleados/usuario/{id}/registro', [EmpleadoInternoController::class, 'compensar']);
     Route::delete('/interno/cuentas/administrador/{id}', [CuentaInternaController::class, 'compensar']);
-    Route::post('/interno/simular/sensor', [SimuladorController::class, 'sensor']);
+    // Simulador de sensores: solo existe en local y testing. En producción la ruta no se registra (404).
+    if (app()->environment(['local', 'testing'])) {
+        Route::post('/interno/simular/sensor', [SimuladorController::class, 'sensor']);
+    }
 });
