@@ -12,7 +12,7 @@ class CalculadorIndiceVenta
     public function __construct(private CalculadoraMargen $margen, private Cotizaciones $cotizaciones) {}
 
     /** @param array $silo respuesta de silos /interno/silos/{id}/resumen */
-    public function calcular(array $silo, int $cuentaId, int $usuarioId): array
+    public function calcular(array $silo, int $cuentaId, int $usuarioId, ?string $claveIdempotencia = null): array
     {
         $cultivoId = ! empty($silo['tipo_cultivo_id']) ? (int) $silo['tipo_cultivo_id'] : null;
         $margen = $cultivoId
@@ -46,6 +46,7 @@ class CalculadorIndiceVenta
             'veredicto' => $veredicto,
             'reglas_aplicadas' => $reglas,
             'calculado_en' => now(),
+            'clave_idempotencia' => $claveIdempotencia,
         ]);
 
         return [
