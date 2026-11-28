@@ -8,7 +8,7 @@ class ResultadoIndiceVenta extends Model
 {
     public $timestamps = false;
     protected $table = 'resultados_indice_venta';
-    protected $fillable = ['cuenta_id', 'usuario_id', 'silo_id', 'puntaje', 'veredicto', 'reglas_aplicadas', 'calculado_en'];
+    protected $fillable = ['cuenta_id', 'usuario_id', 'silo_id', 'puntaje', 'veredicto', 'reglas_aplicadas', 'calculado_en', 'clave_idempotencia'];
     protected $casts = ['reglas_aplicadas' => 'array', 'calculado_en' => 'datetime', 'puntaje' => 'integer'];
 
     public function scopeDeCuenta($q, int $cuentaId, int $usuarioId)
