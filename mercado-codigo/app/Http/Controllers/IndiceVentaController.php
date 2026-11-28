@@ -9,6 +9,7 @@ use App\Proveedores\SilosCliente;
 use App\Servicios\ActualizadorMercado;
 use App\Servicios\CalculadorIndiceVenta;
 use App\Support\Respuesta;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -41,7 +42,10 @@ class IndiceVentaController extends Controller
     }
 
     /**
-     * POST: comando explícito. Es lo que antes hacía el GET: consulta Silos, calcula, guarda y publica el evento.
+     * POST: comando explícito e idempotente por (cuenta, clave_idempotencia).
+     * - Clave nueva: consulta Silos, calcula, guarda (resultado + clave en la misma fila) y publica el evento → 201.
+     * - Clave ya usada en este silo: devuelve el resultado guardado → 200, sin fila nueva ni evento.
+     * - Clave ya usada en otro silo → 409.
      */
     public function store(
         Request $request,
@@ -51,8 +55,15 @@ class IndiceVentaController extends Controller
         CalculadorIndiceVenta $calculador,
         PublicadorEventos $publicador
     ): JsonResponse {
+        $datos = $request->validate(['clave_idempotencia' => 'required|uuid']);
+        $clave = strtolower($datos['clave_idempotencia']);
         $uid = $request->attributes->get('usuario_id');
         $cuenta = $request->attributes->get('cuenta_id');
+
+        // Repetición ya conocida: se responde antes de tocar Silos, precios o eventos.
+        if ($previo = $this->previo($cuenta, $clave)) {
+            return $this->repetida($previo, $silo_id);
+        }
 
         try {
             $resumen = $silos->resumen($silo_id);
@@ -68,9 +79,24 @@ class IndiceVentaController extends Controller
         }
 
         $actualizador->asegurarHoy();
-        $resultado = $calculador->calcular($resumen, $cuenta, $uid);
+
+        try {
+            // Un único INSERT guarda resultado y clave juntos; el índice único (cuenta_id, clave_idempotencia)
+            // decide quién gana si dos pedidos con la misma clave llegan a la vez.
+            $resultado = $calculador->calcular($resumen, $cuenta, $uid, $clave);
+        } catch (UniqueConstraintViolationException $e) {
+            $previo = $this->previo($cuenta, $clave);
+
+            if (! $previo) {
+                throw $e;
+            }
+
+            return $this->repetida($previo, $silo_id); // perdió la carrera: no publica evento
+        }
+
         Log::info('Índice de venta calculado', ['silo_id' => $silo_id, 'puntaje' => $resultado['puntaje'], 'veredicto' => $resultado['veredicto']]);
 
+        // Solo quien insertó la fila publica el evento: una vez por clave.
         $publicador->publicar('indice.venta', Evento::crear('indice_venta_calculado', [
             'silo_id' => $silo_id,
             'cuenta_id' => $cuenta,
@@ -92,5 +118,28 @@ class IndiceVentaController extends Controller
             ->paginate(Respuesta::porPagina($request));
 
         return Respuesta::paginado($pagina);
+    }
+
+    private function previo(int $cuenta, string $clave): ?ResultadoIndiceVenta
+    {
+        return ResultadoIndiceVenta::where('cuenta_id', $cuenta)->where('clave_idempotencia', $clave)->first();
+    }
+
+    /** Repetición reconocida: mismo cuerpo que la primera respuesta, 200, sin efectos. */
+    private function repetida(ResultadoIndiceVenta $previo, int $silo_id): JsonResponse
+    {
+        if ((int) $previo->silo_id !== $silo_id) {
+            return Respuesta::error('conflicto', 'La clave de idempotencia ya se usó en otro silo', 409);
+        }
+
+        Log::info('Reintento de índice de venta ignorado', ['silo_id' => $silo_id, 'resultado_id' => $previo->id]);
+
+        return response()->json([
+            'silo_id' => $previo->silo_id,
+            'puntaje' => $previo->puntaje,
+            'veredicto' => $previo->veredicto,
+            'reglas_aplicadas' => $previo->reglas_aplicadas,
+            'calculado_en' => $previo->calculado_en->toIso8601String(),
+        ], 200);
     }
 }
