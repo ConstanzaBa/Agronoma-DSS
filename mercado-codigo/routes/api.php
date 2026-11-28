@@ -34,8 +34,8 @@ Route::middleware('gateway')->group(function () {
             Route::get('/supuestos-margen/{tipo_cultivo_id}', [SupuestoController::class, 'show']);
             Route::put('/supuestos-margen/{tipo_cultivo_id}', [SupuestoController::class, 'update']);
             Route::get('/margen/{tipo_cultivo_id}', [MargenController::class, 'show']);
-
             Route::get('/silos/{silo_id}/indice-venta', [IndiceVentaController::class, 'show']);
+            Route::post('/silos/{silo_id}/indice-venta', [IndiceVentaController::class, 'store']);
             Route::get('/silos/{silo_id}/indice-venta/historial', [IndiceVentaController::class, 'historial']);
         });
     });
