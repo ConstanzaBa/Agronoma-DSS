@@ -7,6 +7,7 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
+use App\Support\RequestId;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
@@ -18,7 +19,7 @@ class EnviarCorreoAlerta implements ShouldQueue
     public $tries = 3;
     public $backoff = [30, 120, 600];
 
-    public function __construct(public int $alertaId, public int $usuarioId, public string $asunto) {}
+    public function __construct(public int $alertaId, public ?int $usuarioId, public string $asunto) {}
 
     public function handle(): void
     {
@@ -34,7 +35,8 @@ class EnviarCorreoAlerta implements ShouldQueue
         // Sin cuenta, o si Auth no tiene un administrador activo para ella: se mantiene el criterio anterior por usuario_id.
         $correo = $alerta->cuenta_id !== null ? $this->correoDelAdministrador((int) $alerta->cuenta_id) : null;
 
-        if ($correo === null) {
+        // Sin destinatario concreto (alerta dirigida a toda la cuenta) no hay a quién recurrir si Auth no resolvió al administrador.
+        if ($correo === null && $this->usuarioId !== null) {
             $correo = $this->correoPorUsuario();
         }
 
@@ -51,7 +53,7 @@ class EnviarCorreoAlerta implements ShouldQueue
         return Http::withHeaders([
             'X-Gateway-Secret' => config('agrotech.gateway_secret'),
             'Accept' => 'application/json',
-        ])->timeout(3)->get(rtrim((string) config('agrotech.auth_url'), '/') . $ruta);
+        ] + RequestId::cabeceras())->timeout(3)->get(rtrim((string) config('agrotech.auth_url'), '/') . $ruta);
     }
 
     /**

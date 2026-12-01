@@ -11,6 +11,15 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class AlertaController extends Controller
 {
+    /** Alertas por consulta del feed. */
+    private const LOTE_FEED = 50;
+
+    /** Escalados que se reenvían al abrir una conexión (cubre el intervalo entre una conexión y la siguiente). */
+    private const VENTANA_ESCALADOS_SEGUNDOS = 30;
+
+    /** Margen de solape entre consultas de escalados (desfase entre confirmación y lectura); los repetidos se descartan. */
+    private const MARGEN_ESCALADOS_SEGUNDOS = 5;
+
     private function buscar(Request $request, int $id): Alerta
     {
         return Alerta::visiblesPara($request)->findOrFail($id); // ajena → 404
@@ -74,14 +83,24 @@ class AlertaController extends Controller
         return response()->json($alerta);
     }
 
+    /**
+     * Feed SSE: NOTIFICACIÓN, no registro histórico. La fuente de verdad es el estado persistido (GET /alertas).
+     *
+     * Mensajes:
+     *  - `event: sync`             al abrir. Lleva `id: {cursor}` (fija el Last-Event-ID del cliente aunque no haya llegado
+     *                              ninguna alerta, así una reconexión no salta a max(id) y no deja hueco) y
+     *                              `{desde_id, ventana_escalados_s, servidor_en}`.
+     *  - `event: alerta`           alerta NUEVA, con `id: {alerta.id}` (único que mueve el cursor Last-Event-ID).
+     *  - `event: alerta_escalada`  alerta activa que subió de severidad; alerta completa y SIN `id:`: no toca el cursor.
+     *                              Se reenvían los escalados de los últimos 30 s al abrir; sin duplicados en la conexión.
+     *
+     * Cursor de alertas nuevas: `Last-Event-ID` (cualquier valor numérico, incluido 0), o `desde_id` (> 0); sin ninguno,
+     * solo las nuevas desde ahora (max(id) visible).
+     */
     public function feed(Request $request): StreamedResponse
     {
         $uid = $request->attributes->get('usuario_id');
-        $ultimo = (int) ($request->header('Last-Event-ID') ?: $request->query('desde_id', 0));
-
-        if ($ultimo === 0) {
-            $ultimo = (int) Alerta::visiblesPara($request)->max('id');   // sin punto de partida: solo las nuevas desde ahora
-        }
+        $ultimo = $this->cursor($request);
 
         Log::info('Feed SSE abierto', ['usuario_id' => $uid, 'desde_id' => $ultimo]);
 
@@ -91,17 +110,55 @@ class AlertaController extends Controller
             $inicio = time();
 
             echo "retry: 3000\n\n";
+            echo "id: {$ultimo}\nevent: sync\ndata: " . json_encode([
+                'desde_id' => $ultimo,
+                'ventana_escalados_s' => self::VENTANA_ESCALADOS_SEGUNDOS,
+                'servidor_en' => now()->toIso8601ZuluString(),
+            ]) . "\n\n";
             $this->vaciar();
 
-            while (time() - $inicio < 25 && ! connection_aborted()) {
-                $nuevas = Alerta::visiblesPara($request)->where('id', '>', $ultimo)->orderBy('id')->limit(50)->get();
+            $vistas = [];   // id → marca de escalado ya enviada en esta conexión
+            $desde = now()->subSeconds(self::VENTANA_ESCALADOS_SEGUNDOS);
 
-                foreach ($nuevas as $alerta) {
-                    echo "id: {$alerta->id}\nevent: alerta\ndata: " . $alerta->toJson() . "\n\n";
-                    $ultimo = $alerta->id;
+            while (time() - $inicio < 25 && ! connection_aborted()) {
+                $ciclo = now();
+
+                // Una sola consulta: alertas nuevas (id > cursor) o escaladas dentro de la ventana, por id ascendente.
+                $cambios = Alerta::visiblesPara($request)
+                    ->where(fn($w) => $w->where('id', '>', $ultimo)->orWhere('escalada_en', '>=', $desde))
+                    ->orderBy('id')
+                    ->limit(self::LOTE_FEED)
+                    ->get();
+
+                $enviado = false;
+
+                foreach ($cambios as $alerta) {
+                    $marca = $alerta->escalada_en?->format('Y-m-d H:i:s') ?? '';
+
+                    if ($alerta->id > $ultimo) {
+                        echo "id: {$alerta->id}\nevent: alerta\ndata: " . $alerta->toJson() . "\n\n";
+                        $ultimo = $alerta->id;
+                        $vistas[$alerta->id] = $marca;   // ya lleva su estado actual: no se repite como escalada
+                        $enviado = true;
+
+                        continue;
+                    }
+
+                    if (($vistas[$alerta->id] ?? null) === $marca) {
+                        continue;   // este escalado ya se envió en esta conexión
+                    }
+
+                    $vistas[$alerta->id] = $marca;
+                    echo "event: alerta_escalada\ndata: " . $alerta->toJson() . "\n\n";   // sin `id:`: no mueve Last-Event-ID
+                    $enviado = true;
                 }
 
-                if ($nuevas->isEmpty()) {
+                // Con el lote lleno puede quedar trabajo: no se adelanta la ventana para no perder escalados.
+                if ($cambios->count() < self::LOTE_FEED) {
+                    $desde = $ciclo->copy()->subSeconds(self::MARGEN_ESCALADOS_SEGUNDOS);
+                }
+
+                if (! $enviado) {
                     echo ": keep-alive\n\n";
                 }
 
@@ -113,6 +170,27 @@ class AlertaController extends Controller
             'Cache-Control' => 'no-cache',
             'X-Accel-Buffering' => 'no',
         ]);
+    }
+
+    /**
+     * Punto de partida del feed. `Last-Event-ID` numérico manda (también "0", que envía el cliente tras un `sync` sin
+     * alertas); después `desde_id` > 0; sin ninguno, max(id) de las alertas visibles (solo las nuevas desde ahora).
+     */
+    private function cursor(Request $request): int
+    {
+        $cabecera = trim((string) $request->header('Last-Event-ID', ''));
+
+        if ($cabecera !== '' && ctype_digit($cabecera)) {
+            return (int) $cabecera;
+        }
+
+        $desdeId = (int) $request->query('desde_id', 0);
+
+        if ($desdeId > 0) {
+            return $desdeId;
+        }
+
+        return (int) Alerta::visiblesPara($request)->max('id');
     }
 
     private function vaciar(): void

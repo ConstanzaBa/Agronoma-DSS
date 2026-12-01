@@ -1,6 +1,6 @@
 <?php
 
-use App\Http\Middleware\ProcesarColaOcasional;
+use App\Http\Middleware\IdSolicitud;
 use App\Http\Middleware\RequiereAdmin;
 use App\Http\Middleware\RequiereUsuario;
 use App\Http\Middleware\VerificarGatewaySecret;
@@ -20,13 +20,12 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__ . '/../routes/console.php',
     )
     ->withMiddleware(function (Middleware $middleware) {
+        $middleware->prepend(IdSolicitud::class);
         $middleware->alias([
             'gateway' => VerificarGatewaySecret::class,
             'usuario' => RequiereUsuario::class,
             'admin' => RequiereAdmin::class,
         ]);
-
-        $middleware->appendToGroup('api', ProcesarColaOcasional::class);
     })
     ->withExceptions(function (Exceptions $exceptions) {
         $exceptions->shouldRenderJsonWhen(fn() => true);

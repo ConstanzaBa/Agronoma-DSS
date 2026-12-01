@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agronoma.local/contratos/eventos.v2.schema.json",
+  "title": "Evento Agrónoma → Alertas (contrato v2)",
+  "description": "Sobre único para los eventos que Campo, Silos y Mercado entregan a Alertas. Alertas decide por `tipo`; la routing key (x-routing-key) del transporte debe corresponder a ese tipo. Descripción completa en docs/CONTRATO_EVENTOS.md.",
+  "type": "object",
+  "required": ["event_id", "tipo", "version", "ocurrido_en", "datos"],
+  "properties": {
+    "event_id": { "type": "string", "format": "uuid", "description": "Identificador único; Alertas deduplica por él." },
+    "tipo": { "enum": ["lectura_recibida", "silo_temperatura", "indice_venta_calculado", "cotizacion_actualizada"] },
+    "version": { "const": 2 },
+    "ocurrido_en": { "type": "string", "format": "date-time", "description": "UTC, con microsegundos. Lo fija el productor al crear el evento. Alertas lo usa como tope del instante de orden y rechaza valores más de EVENTOS_TOLERANCIA_FUTURO_SEGUNDOS (300 s) en el futuro." },
+    "datos": { "type": "object" }
+  },
+  "oneOf": [
+    { "$ref": "#/$defs/lectura_recibida" },
+    { "$ref": "#/$defs/silo_temperatura" },
+    { "$ref": "#/$defs/indice_venta_calculado" },
+    { "$ref": "#/$defs/cotizacion_actualizada" }
+  ],
+  "$defs": {
+    "idPositivo": { "type": "integer", "minimum": 1 },
+    "idOpcional": { "type": ["integer", "null"], "minimum": 1 },
+    "sinUsuarioId": { "not": { "required": ["usuario_id"] }, "$comment": "v1 usaba `usuario_id` con tres significados. En v2 no existe; Alertas lo ignora si llega." },
+
+    "lectura_recibida": {
+      "x-routing-key": "lectura.recibida",
+      "x-productor": "campo",
+      "x-entidad-de-orden": "lote:{lote_id}",
+      "properties": {
+        "tipo": { "const": "lectura_recibida" },
+        "datos": {
+          "allOf": [{ "$ref": "#/$defs/sinUsuarioId" }],
+          "type": "object",
+          "required": ["lote_id", "dispositivo_id", "cuenta_id", "establecimiento_id", "humedad_suelo_pct", "medido_en"],
+          "properties": {
+            "lote_id": { "$ref": "#/$defs/idPositivo" },
+            "dispositivo_id": { "$ref": "#/$defs/idPositivo" },
+            "cuenta_id": { "$ref": "#/$defs/idPositivo" },
+            "establecimiento_id": { "$ref": "#/$defs/idPositivo" },
+            "actor_usuario_id": { "$ref": "#/$defs/idOpcional", "description": "null: la origina un sensor." },
+            "destinatario_usuario_id": { "$ref": "#/$defs/idOpcional" },
+            "humedad_suelo_pct": { "type": "number", "minimum": 0, "maximum": 100 },
+            "dias_sin_lluvia": { "type": ["integer", "null"], "minimum": 0 },
+            "medido_en": { "type": "string", "format": "date-time", "description": "Cuándo midió el sensor. Instante de orden = min(medido_en, ocurrido_en)." },
+            "simulada": { "type": ["boolean", "null"], "description": "true si la lectura la generó la simulación de sensores y no un sensor físico. Ausente o null equivale a false. Una lectura simulada genera alertas con normalidad (se guarda la marca en alertas.datos) pero no envía correo." }
+          }
+        }
+      }
+    },
+
+    "silo_temperatura": {
+      "x-routing-key": "silo.temperatura",
+      "x-productor": "silos",
+      "x-entidad-de-orden": "silo_temp:{silo_id}",
+      "properties": {
+        "tipo": { "const": "silo_temperatura" },
+        "datos": {
+          "allOf": [{ "$ref": "#/$defs/sinUsuarioId" }],
+          "type": "object",
+          "required": ["silo_id", "cuenta_id", "establecimiento_id", "temperatura_nucleo_c", "temperatura_limite_c", "medido_en"],
+          "properties": {
+            "silo_id": { "$ref": "#/$defs/idPositivo" },
+            "cuenta_id": { "$ref": "#/$defs/idPositivo" },
+            "establecimiento_id": { "$ref": "#/$defs/idPositivo" },
+            "actor_usuario_id": { "$ref": "#/$defs/idOpcional", "description": "Quien registró la medición (no el creador del silo)." },
+            "destinatario_usuario_id": { "$ref": "#/$defs/idOpcional" },
+            "temperatura_nucleo_c": { "type": "number" },
+            "temperatura_limite_c": { "type": "number" },
+            "medido_en": { "type": "string", "format": "date-time" }
+          }
+        }
+      }
+    },
+
+    "indice_venta_calculado": {
+      "x-routing-key": "indice.venta",
+      "x-productor": "mercado",
+      "x-entidad-de-orden": "indice:{silo_id}",
+      "properties": {
+        "tipo": { "const": "indice_venta_calculado" },
+        "datos": {
+          "allOf": [{ "$ref": "#/$defs/sinUsuarioId" }],
+          "type": "object",
+          "required": ["silo_id", "cuenta_id", "establecimiento_id", "puntaje", "veredicto"],
+          "properties": {
+            "silo_id": { "$ref": "#/$defs/idPositivo" },
+            "cuenta_id": { "$ref": "#/$defs/idPositivo" },
+            "establecimiento_id": { "$ref": "#/$defs/idPositivo" },
+            "actor_usuario_id": { "$ref": "#/$defs/idOpcional", "description": "Quien calculó el índice." },
+            "destinatario_usuario_id": { "$ref": "#/$defs/idOpcional" },
+            "puntaje": { "type": "integer", "minimum": 0, "maximum": 100 },
+            "veredicto": { "enum": ["sell", "review", "wait"] }
+          }
+        }
+      }
+    },
+
+    "cotizacion_actualizada": {
+      "x-routing-key": "cotizacion.actualizada",
+      "x-productor": "mercado",
+      "x-entidad-de-orden": "cotizacion:{tipo_cultivo_id}",
+      "x-global": true,
+      "properties": {
+        "tipo": { "const": "cotizacion_actualizada" },
+        "datos": {
+          "allOf": [{ "$ref": "#/$defs/sinUsuarioId" }],
+          "type": "object",
+          "required": ["tipo_cultivo_id", "fecha", "precio_usd_tn", "fuente"],
+          "properties": {
+            "tipo_cultivo_id": { "$ref": "#/$defs/idPositivo" },
+            "cuenta_id": { "type": "null", "description": "Evento global: no pertenece a una cuenta." },
+            "establecimiento_id": { "type": "null" },
+            "destinatario_usuario_id": { "type": "null", "description": "El reparto lo decide Alertas con los objetivos de precio." },
+            "actor_usuario_id": { "$ref": "#/$defs/idOpcional", "description": "Quien cargó la cotización a mano; null si vino de un proveedor o del webhook." },
+            "fecha": { "type": "string", "format": "date" },
+            "precio_usd_tn": { "type": "number", "exclusiveMinimum": 0 },
+            "precio_ars_tn": { "type": ["number", "null"], "exclusiveMinimum": 0 },
+            "fuente": { "type": "string" },
+            "desactualizada": { "type": ["boolean", "null"] }
+          }
+        }
+      }
+    }
+  }
+}

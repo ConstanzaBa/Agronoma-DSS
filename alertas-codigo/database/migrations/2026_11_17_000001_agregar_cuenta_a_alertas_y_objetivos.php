@@ -8,7 +8,8 @@ return new class extends Migration
 {
     /**
      * cuenta_id / establecimiento_id: refs. lógicas (sin FK ni acceso a otras bases).
-     * Nullable para convivir con filas y emisores previos: sin cuenta solo las ve el admin que las originó.
+     * En `alertas` son nullable: los eventos v1, que Alertas todavía acepta, pueden no traerlas (sin cuenta solo
+     * las ve el admin que las originó). En `objetivos_precio` cuenta_id es obligatoria: sale de la identidad del Gateway.
      */
     public function up(): void
     {
@@ -19,7 +20,7 @@ return new class extends Migration
         });
 
         Schema::table('objetivos_precio', function (Blueprint $t) {
-            $t->unsignedBigInteger('cuenta_id')->nullable()->after('id');
+            $t->unsignedBigInteger('cuenta_id')->after('id');
             $t->index('cuenta_id');
         });
     }

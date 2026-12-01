@@ -14,6 +14,8 @@ class GeneradorAlertas
     /** @return Alerta[] las alertas creadas o escaladas por este evento */
     public function desdeEvento(array $evento): array
     {
+        // Idempotente: acepta v1 o la forma canónica (sin `usuario_id`, con `destinatario_usuario_id`).
+        $evento = ContratoEventos::normalizar($evento);
         $d = $evento['datos'];
 
         return match ($evento['tipo']) {
@@ -38,14 +40,14 @@ class GeneradorAlertas
                     : "Humedad baja en el lote #{$d['lote_id']}";
 
                 $alerta = $this->emitir(
-                    (int) $d['usuario_id'],
+                    $this->destinatario($d),
                     $this->cuenta($d),
                     $this->estancia($d),
                     $regla,
                     ['lote_id' => (int) $d['lote_id']],
                     $titulo,
                     sprintf('La humedad del suelo es %.1f %% (umbral: menos de %.1f %%).', $humedad, $umbral),
-                    ['humedad_suelo_pct' => $humedad, 'umbral' => $umbral, 'medido_en' => $d['medido_en']]
+                    ['humedad_suelo_pct' => $humedad, 'umbral' => $umbral, 'medido_en' => $d['medido_en'], 'simulada' => ! empty($d['simulada'])]
                 );
 
                 return $alerta ? [$alerta] : [];   // solo la regla más grave que se cumple
@@ -68,14 +70,14 @@ class GeneradorAlertas
 
             if ($dias >= $minimo) {
                 $alerta = $this->emitir(
-                    (int) $d['usuario_id'],
+                    $this->destinatario($d),
                     $this->cuenta($d),
                     $this->estancia($d),
                     $regla,
                     ['lote_id' => (int) $d['lote_id']],
                     "Sin lluvia hace {$dias} días en el lote #{$d['lote_id']}",
                     "El lote #{$d['lote_id']} lleva {$dias} días sin lluvia registrada (aviso desde los {$minimo} días).",
-                    ['dias_sin_lluvia' => $dias, 'dias_minimos' => $minimo]
+                    ['dias_sin_lluvia' => $dias, 'dias_minimos' => $minimo, 'simulada' => ! empty($d['simulada'])]
                 );
 
                 return $alerta ? [$alerta] : [];
@@ -99,7 +101,7 @@ class GeneradorAlertas
                     : "Temperatura alta en el silo #{$d['silo_id']}";
 
                 $alerta = $this->emitir(
-                    (int) $d['usuario_id'],
+                    $this->destinatario($d),
                     $this->cuenta($d),
                     $this->estancia($d),
                     $regla,
@@ -121,7 +123,7 @@ class GeneradorAlertas
         foreach ($this->reglas('market') as $regla) {
             if (in_array($d['veredicto'], $regla->parametros['veredictos'] ?? ['sell'], true)) {
                 $alerta = $this->emitir(
-                    (int) $d['usuario_id'],
+                    $this->destinatario($d),
                     $this->cuenta($d),
                     $this->estancia($d),
                     $regla,
@@ -200,6 +202,12 @@ class GeneradorAlertas
         return $alertas;
     }
 
+    /** Usuario concreto al que va dirigida la alerta; null = toda la cuenta o estancia (ver ContratoEventos). */
+    private function destinatario(array $d): ?int
+    {
+        return isset($d['destinatario_usuario_id']) ? (int) $d['destinatario_usuario_id'] : null;
+    }
+
     /** Cuenta y estancia vienen en el evento (emitido por un servicio interno), no del cliente. */
     private function cuenta(array $d): ?int
     {
@@ -223,14 +231,17 @@ class GeneradorAlertas
      * Crea la alerta, salvo que ya haya una activa del mismo tipo y entidad (tu paso 4).
      * Si la nueva es más grave, la existente sube de severidad.
      */
-    private function emitir(int $usuarioId, ?int $cuentaId, ?int $estanciaId, ReglaAlerta $regla, array $clave, string $titulo, string $mensaje, array $datos): ?Alerta
+    private function emitir(?int $usuarioId, ?int $cuentaId, ?int $estanciaId, ReglaAlerta $regla, array $clave, string $titulo, string $mensaje, array $datos): ?Alerta
     {
         $consulta = Alerta::where('tipo', $regla->tipo)->where('estado', 'active');
 
-        // Sin cuenta en el evento (emisor aún no adaptado) se conserva el criterio anterior por usuario.
-        $cuentaId !== null
-            ? $consulta->where('cuenta_id', $cuentaId)
-            : $consulta->whereNull('cuenta_id')->where('usuario_id', $usuarioId);
+        // Sin cuenta en el evento (solo v1 de un emisor aún no adaptado) se conserva el criterio anterior por usuario.
+        if ($cuentaId !== null) {
+            $consulta->where('cuenta_id', $cuentaId);
+        } else {
+            $consulta->whereNull('cuenta_id');
+            $usuarioId === null ? $consulta->whereNull('usuario_id') : $consulta->where('usuario_id', $usuarioId);
+        }
 
         foreach ($clave as $columna => $valor) {
             $consulta->where($columna, $valor);
@@ -246,6 +257,7 @@ class GeneradorAlertas
                     'titulo' => $titulo,
                     'mensaje' => $mensaje,
                     'datos' => $datos,
+                    'escalada_en' => now(),   // misma transacción que el evento (ManejadorEventos): el feed SSE la usa para avisar
                 ]);
                 Log::info('Alerta escalada', ['alerta_id' => $existente->id, 'severidad' => $regla->severidad]);
 
