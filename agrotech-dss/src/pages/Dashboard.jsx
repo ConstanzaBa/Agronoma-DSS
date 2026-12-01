@@ -38,7 +38,7 @@ export default function Dashboard({ dark, onToggle }) {
   const [me, setMe] = useState(() => getUser()); // usuario de la sesión; se refresca con GET /auth/me
   // El rol solo decide qué UI se muestra; la seguridad real (cuenta, estancia, permisos) se aplica en el backend.
   const admin = isAdminUser(me); // admin = rol "admin"; empleados y roles desconocidos quedan sin acciones administrativas
-  const activeTab = tab === "team" && !admin ? "map" : tab; // protege la pestaña admin frente a cambios de rol/estado
+  const activeTab = (tab === "team" || tab === "market") && !admin ? "map" : tab; // protege la pestaña admin frente a cambios de rol/estado
   const [lotId, setLotId] = useState(null); // lote elegido explícitamente
   const [zoneId, setZoneId] = useState(null); // estancia activa (Estancia 1:N Lotes)
   const [syncState, setSyncState] = useState("idle"); // idle | syncing | done
@@ -89,11 +89,7 @@ export default function Dashboard({ dark, onToggle }) {
         if (isFirstLoginPending()) navigate("/primer-ingreso", { replace: true });
       })
       .catch((err) => {
-        // 403 en /me: el token no pertenece a una persona → sesión inválida para este panel.
-        if (err.status === 403) {
-          signOut();
-          navigate("/login", { replace: true });
-        }
+        // Los errores de permisos/contexto no invalidan la sesión; solo 401 no_autenticado lo hace en http.js.
       });
   }, []);
 
@@ -143,6 +139,17 @@ export default function Dashboard({ dark, onToggle }) {
       setSyncState("done");
       timers.current.push(setTimeout(() => setSyncState("idle"), 1800));
     });
+  };
+
+  // Tras «Sincronizar sensores»: refresca de inmediato el detalle del lote y el gráfico (deviceRefresh), el estado y la
+  // humedad del lote en el mapa (reload) y las alertas. Alertas procesa el evento después de responder el POST, por eso
+  // se vuelve a consultar una vez más a los pocos segundos.
+  const onSensorsSynced = (r) => {
+    setDeviceRefresh((n) => n + 1);
+    reload();
+    alertas.reload({ silent: true });
+    timers.current.push(setTimeout(() => alertas.reload({ silent: true }), 4000));
+    flash(`Sincronización simulada: ${r?.lecturas_creadas ?? 0} lectura(s) registrada(s)`);
   };
 
   // Atender / resolver: un solo PATCH a la vez; los botones de esa alerta quedan deshabilitados mientras tanto.
@@ -425,12 +432,13 @@ export default function Dashboard({ dark, onToggle }) {
                 rain={lluvia.items}
                 refreshKey={deviceRefresh}
                 canManage={admin}
+                onSensorsSynced={onSensorsSynced}
                 onAddDevice={() => lot && openForm("device", lot)}
                 onRain={() =>
                   lot && setEntry({ kind: "rain", lotId: String(lot.id) })
                 }
               />
-              <TelemetryChart lot={lot} />
+              <TelemetryChart lot={lot} refreshKey={deviceRefresh} />
             </div>
             <div className="min-w-0 space-y-7">
               {admin && (
@@ -442,7 +450,11 @@ export default function Dashboard({ dark, onToggle }) {
                 hasSilos={silosApi.silos.length > 0}
                 silosLoading={silosApi.loading}
                 onAddSilo={() => openForm("silo")}
-                onRefresh={mercado.refresh}
+                sinIndice={mercado.sinIndice}
+                calculando={mercado.calculando}
+                calcError={mercado.calcError}
+                calcPendiente={mercado.calcPendiente}
+                onCalcular={mercado.calcularIndice}
                 onOpenMarket={() => setTab("market")}
               />
 
@@ -492,6 +504,13 @@ export default function Dashboard({ dark, onToggle }) {
             onRegister={setEntry}
             onAddSilo={admin ? () => openForm("silo") : undefined}
             onDetail={setSiloView}
+            isAdmin={admin}
+            onDeleteSilo={async (id) => {
+              const ok = await dialog.confirm({ variant: "warning", danger: true, title: "¿Dar de baja el silo?", message: "El silo dejará de admitir operaciones, pero seguirá siendo consultable.", confirmText: "Dar de baja" });
+              if (!ok) return;
+              try { await silosApi.removeSilo(id); flash("Silo dado de baja"); }
+              catch (err) { await dialog.alert({ variant: "error", title: "No se pudo dar de baja el silo", message: err.message }); }
+            }}
           />
         )}
 
@@ -500,7 +519,7 @@ export default function Dashboard({ dark, onToggle }) {
             quotes={mercado.quotes}
             quotesLoading={mercado.quotesLoading}
             quotesError={mercado.quotesError}
-            silos={silosApi.silos}
+            silos={silosApi.silos.filter((s) => !s.deletedAt)}
             silosLoading={silosApi.loading}
             tipos={tipos}
             version={mercado.version}
@@ -517,6 +536,11 @@ export default function Dashboard({ dark, onToggle }) {
             oppLoading={mercado.oppLoading}
             oppError={mercado.oppError}
             oppSiloId={mercado.oppSiloId}
+            sinIndice={mercado.sinIndice}
+            calculando={mercado.calculando}
+            calcError={mercado.calcError}
+            calcPendiente={mercado.calcPendiente}
+            onCalcular={mercado.calcularIndice}
             onSilo={mercado.setOppSilo}
           />
         )}
@@ -542,7 +566,7 @@ export default function Dashboard({ dark, onToggle }) {
         lots={zones
           .flatMap((z) => z.lots)
           .map((l) => ({ id: String(l.id), name: l.name }))}
-        silos={silosApi.silos}
+        silos={silosApi.silos.filter((s) => !s.deletedAt)}
         onClose={() => setEntry(null)}
         onSave={saveEntry}
       />
@@ -559,6 +583,7 @@ export default function Dashboard({ dark, onToggle }) {
           setSiloView(null);
           setEntry({ kind: "silo", siloId: String(raw.id) });
         }}
+        isAdmin={admin}
       />
 
       <EntityFormModal

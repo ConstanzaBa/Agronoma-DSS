@@ -18,11 +18,12 @@ function toSeries(lecturas, now) {
     const t = Date.parse(l.medido_en);
     if (!Number.isFinite(t) || t < start || t > now) continue;
     const d = Math.floor((t - start) / DAY_MS);
-    const a = byDay.get(d) ?? { n: 0, h: 0, t: 0, ts: 0 };
+    const a = byDay.get(d) ?? { n: 0, h: 0, t: 0, ts: 0, simulada: false };
     a.n++;
     a.h += Number(l.humedad_suelo_pct);
     a.t += Number(l.temperatura_c);
     a.ts = Math.max(a.ts, t);
+    a.simulada = a.simulada || l.simulada === true;
     byDay.set(d, a);
   }
   return [...byDay.entries()]
@@ -33,10 +34,11 @@ function toSeries(lecturas, now) {
       moisture: a.h / a.n,
       tempC: a.t / a.n,
       temp: (a.t / a.n) * 2, // escala del eje: 0–50 °C ↔ 0–100
+      simulada: a.simulada,
     }));
 }
 
-export default function TelemetryChart({ lot: lotProp }) {
+export default function TelemetryChart({ lot: lotProp, refreshKey = 0 }) {
   const lot = lotProp ?? { name: "—" };
   const [hover, setHover] = useState(null);
   const [lecturas, setLecturas] = useState([]);
@@ -68,7 +70,7 @@ export default function TelemetryChart({ lot: lotProp }) {
         }
       });
     return () => ctrl.abort();
-  }, [lotProp?.id]);
+  }, [lotProp?.id, refreshKey]);
 
   const pts = useMemo(() => toSeries(lecturas, now), [lecturas, now]);
   const hp = hover === null ? null : pts[hover];
@@ -106,6 +108,7 @@ export default function TelemetryChart({ lot: lotProp }) {
           <span className="flex items-center gap-2">
             <span className="h-2.5 w-2.5 rounded-full bg-amber-500 dark:bg-lime-500" /> Temp (°C)
           </span>
+          <span className="text-orange-600 dark:text-orange-300">círculo punteado: incluye simuladas</span>
         </div>
       </div>
 
@@ -163,6 +166,10 @@ export default function TelemetryChart({ lot: lotProp }) {
           vectorEffect="non-scaling-stroke"
           className="stroke-amber-500 dark:stroke-lime-500"
         />
+
+        {pts.filter((p) => p.simulada).map((p) => (
+          <circle key={`sim-${p.ts}`} cx={p.x} cy={y(p.moisture)} r="4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray="2 2" className="text-orange-500" />
+        ))}
 
         {hp && (
           <line

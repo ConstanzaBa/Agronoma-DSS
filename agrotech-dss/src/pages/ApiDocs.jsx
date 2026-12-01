@@ -6,14 +6,23 @@ import {
 } from "lucide-react";
 import Navbar from "../components/Navbar.jsx";
 import Footer from "../components/Footer.jsx";
+import { API_V1 } from "../api/http.js";
+import gatewaySpec from "../data/openapi/api.json";
+import authSpec from "../data/openapi/auth.json";
+import campoSpec from "../data/openapi/campo.json";
+import silosSpec from "../data/openapi/silos.json";
+import mercadoSpec from "../data/openapi/mercado.json";
+import alertasSpec from "../data/openapi/alertas.json";
 
 /* ───────────────────────── Datos ───────────────────────── */
 
-const BASE_URL = "https://api.agronoma.site/v1";
+// Base del Gateway: sale de VITE_API_URL (+ /v1). Sin variable se muestra un marcador en vez de una URL fija.
+const BASE_URL = API_V1 || "https://<gateway>/v1";
+const GATEWAY_HOST = API_V1 ? new URL(API_V1).host : "<gateway>";
 
 /** Servicios detrás del gateway. Los hosts salen de Backend.md (sección 5.1). */
 const SERVICES = [
-  { key: "gateway", title: "Gateway", host: "api.agronoma.site", icon: Server, desc: "Entrada única: autentica, aplica CORS y rate limit, reenvía y arma la fachada /resumen." },
+  { key: "gateway", title: "Gateway", host: GATEWAY_HOST, icon: Server, desc: "Entrada única: autentica, aplica CORS y rate limit, reenvía y arma la fachada /resumen." },
   { key: "auth", title: "Auth", host: "auth.agronoma.site", icon: ShieldCheck, desc: "Identidad de personas y dispositivos." },
   { key: "campo", title: "Campo", host: "campo.agronoma.site", icon: Wifi, desc: "Establecimientos, lotes, sensores, lluvia y clima." },
   { key: "silos", title: "Silos", host: "silos.agronoma.site", icon: Layers, desc: "Stock, humedad y temperatura de silos y silobolsas." },
@@ -21,81 +30,110 @@ const SERVICES = [
   { key: "alertas", title: "Alertas", host: "alertas.agronoma.site", icon: Bell, desc: "Alertas, reglas, objetivos de precio y feed SSE." },
 ];
 
-/** Rutas públicas tal como las ve el cliente: BASE_URL + ruta. */
-const ROUTES = {
-  gateway: [
-    ["GET", "/resumen", "Tablero (fachada): lotes, silos y alertas activas en una sola llamada. Solo personas."],
-    ["GET", "/estado", "Estado de cada servicio (`ok` / `degradado`). Solo rol admin."],
-  ],
-  auth: [
-    ["POST", "/auth/registro", "Crea un usuario con rol productor. Pública."],
-    ["POST", "/auth/login", "Valida credenciales y devuelve el token. Pública."],
-    ["POST", "/auth/logout", "Revoca el token actual."],
-    ["GET", "/auth/me", "Datos del usuario autenticado."],
-  ],
-  campo: [
-    ["GET", "/campo/establecimientos", "Lista los establecimientos del usuario (paginado)."],
-    ["POST", "/campo/establecimientos", "Crea un establecimiento."],
-    ["GET", "/campo/establecimientos/{id}", "Detalle."],
-    ["PUT", "/campo/establecimientos/{id}", "Edita."],
-    ["DELETE", "/campo/establecimientos/{id}", "Borrado lógico."],
-    ["GET", "/campo/establecimientos/{id}/clima", "Clima actual y pronóstico (Open-Meteo)."],
-    ["GET", "/campo/establecimientos/{id}/lotes", "Lotes de un establecimiento."],
-    ["POST", "/campo/establecimientos/{id}/lotes", "Crea un lote."],
-    ["GET", "/campo/lotes", "Todos los lotes del usuario; filtro opcional `establecimiento_id`."],
-    ["GET", "/campo/lotes/{id}", "Detalle del lote (estado y última humedad de suelo)."],
-    ["PUT", "/campo/lotes/{id}", "Edita."],
-    ["DELETE", "/campo/lotes/{id}", "Baja."],
-    ["POST", "/campo/lotes/{id}/dispositivos", "Registra un sensor y emite su token (se muestra una sola vez)."],
-    ["GET", "/campo/dispositivos/{id}", "Estado del sensor: `activo`, `ultima_conexion_en`, `ultima_secuencia`."],
-    ["PATCH", "/campo/dispositivos/{id}", "Activa o desactiva el sensor (`activo`). No toca el token."],
-    ["POST", "/campo/dispositivos/{id}/token", "Regenera el token del sensor (se muestra una sola vez; invalida el anterior)."],
-    ["POST", "/campo/lecturas", "Sensor: envía una lectura. Solo token de dispositivo; un sensor inactivo recibe 403."],
-    ["GET", "/campo/lotes/{id}/lecturas", "Historial paginado con `desde` / `hasta`."],
-    ["GET", "/campo/lotes/{id}/lluvia", "Registros de lluvia con `desde` / `hasta`."],
-    ["POST", "/campo/lotes/{id}/lluvia", "Registra lluvia (idempotente)."],
-    ["GET", "/campo/tipos-cultivo", "Catálogo de cultivos con límite de humedad."],
-  ],
-  silos: [
-    ["GET", "/silos/silos", "Lista los silos del usuario."],
-    ["POST", "/silos/silos", "Crea un silo o silobolsa."],
-    ["GET", "/silos/silos/{id}", "Detalle."],
-    ["PUT", "/silos/silos/{id}", "Edita."],
-    ["PUT", "/silos/silos/{id}/mediciones", "Humedad del grano y temperatura del núcleo."],
-    ["GET", "/silos/silos/{id}/stock", "Stock actual (entradas − salidas)."],
-    ["GET", "/silos/silos/{id}/movimientos", "Historial con `desde` / `hasta`."],
-    ["POST", "/silos/silos/{id}/movimientos", "Entrada o salida (idempotente, con bloqueo)."],
-  ],
-  mercado: [
-    ["GET", "/mercado/cotizaciones", "Historial por `tipo_cultivo_id`, `desde`, `hasta`."],
-    ["POST", "/mercado/cotizaciones", "Carga manual de cotización. Solo admin."],
-    ["GET", "/mercado/cotizaciones/ultima", "Última cotización; dispara la actualización perezosa."],
-    ["GET", "/mercado/divisas", "Historial de tipo de cambio (`oficial_bna`, `exportador`)."],
-    ["POST", "/mercado/divisas", "Carga manual de tipo de cambio."],
-    ["GET", "/mercado/divisas/ultima", "Último tipo de cambio."],
-    ["GET", "/mercado/insumos", "Precios de urea, PDA y gasoil."],
-    ["POST", "/mercado/insumos", "Carga manual de insumo. Solo admin."],
-    ["GET", "/mercado/supuestos-margen/{tipo_cultivo_id}", "Supuestos de rinde y costos del usuario."],
-    ["PUT", "/mercado/supuestos-margen/{tipo_cultivo_id}", "Guarda los supuestos."],
-    ["GET", "/mercado/margen/{tipo_cultivo_id}", "Margen neto por hectárea en USD y ARS."],
-    ["GET", "/mercado/silos/{silo_id}/indice-venta", "Calcula, guarda y devuelve el índice de venta."],
-    ["GET", "/mercado/silos/{silo_id}/indice-venta/historial", "Resultados anteriores del índice."],
-  ],
-  alertas: [
-    ["GET", "/alertas/alertas", "Lista del usuario (`estado`, `tipo`, `desde_id`)."],
-    ["GET", "/alertas/alertas/feed", "Feed SSE en tiempo real."],
-    ["GET", "/alertas/alertas/{id}", "Detalle."],
-    ["PATCH", "/alertas/alertas/{id}/atender", "Pasa a `attended`."],
-    ["PATCH", "/alertas/alertas/{id}/resolver", "Pasa a `resolved`."],
-    ["GET", "/alertas/reglas", "Reglas globales."],
-    ["POST", "/alertas/reglas", "Crea una regla. Solo admin."],
-    ["PUT", "/alertas/reglas/{id}", "Edita una regla. Solo admin."],
-    ["GET", "/alertas/objetivos-precio", "Objetivos de precio del usuario (`activo`)."],
-    ["POST", "/alertas/objetivos-precio", "Crea un objetivo (deduplicado por contenido)."],
-    ["PUT", "/alertas/objetivos-precio/{id}", "Edita."],
-    ["DELETE", "/alertas/objetivos-precio/{id}", "Elimina."],
-  ],
+/** Specs OpenAPI de `documentacion-api` (fuente de verdad de rutas y métodos). */
+const SPECS = { gateway: gatewaySpec, auth: authSpec, campo: campoSpec, silos: silosSpec, mercado: mercadoSpec, alertas: alertasSpec };
+
+/** Descripciones breves en español (los specs traen resumen solo en algunas rutas). Clave: "MÉTODO /ruta pública". */
+const DESC = {
+  "GET /resumen": "Tablero (fachada): lotes, silos y alertas activas en una sola llamada. Solo personas.",
+  "GET /estado": "Estado de cada servicio (`ok` / `degradado`). Solo rol admin.",
+  "POST /auth/registro": "Registro de empleado con código de estancia. Nunca crea administradores. Pública.",
+  "POST /auth/login": "Valida credenciales y devuelve el token. Pública.",
+  "POST /auth/logout": "Revoca el token actual.",
+  "GET /auth/me": "Datos del usuario autenticado.",
+  "GET /campo/establecimientos": "Lista los establecimientos del usuario (paginado).",
+  "POST /campo/establecimientos": "Crea un establecimiento.",
+  "GET /campo/establecimientos/{id}": "Detalle.",
+  "PUT /campo/establecimientos/{id}": "Edita.",
+  "DELETE /campo/establecimientos/{id}": "Borrado lógico.",
+  "GET /campo/establecimientos/{id}/clima": "Clima actual y pronóstico (Open-Meteo).",
+  "GET /campo/establecimientos/{id}/lotes": "Lotes de un establecimiento.",
+  "POST /campo/establecimientos/{id}/lotes": "Crea un lote.",
+  "GET /campo/lotes": "Todos los lotes del usuario; filtro opcional `establecimiento_id`.",
+  "GET /campo/lotes/{id}": "Detalle del lote (estado y última humedad de suelo).",
+  "PUT /campo/lotes/{id}": "Edita.",
+  "DELETE /campo/lotes/{id}": "Baja.",
+  "POST /campo/lotes/{id}/dispositivos": "Registra un sensor y emite su token (se muestra una sola vez).",
+  "GET /campo/dispositivos/{id}": "Estado del sensor: `activo`, `ultima_conexion_en`, `ultima_secuencia`.",
+  "PATCH /campo/dispositivos/{id}": "Activa o desactiva el sensor (`activo`). No toca el token.",
+  "POST /campo/dispositivos/{id}/token": "Regenera el token del sensor (se muestra una sola vez; invalida el anterior).",
+  "POST /campo/lecturas": "Sensor: envía una lectura. Solo token de dispositivo; un sensor inactivo recibe 403.",
+  "GET /campo/lotes/{id}/lecturas": "Historial paginado con `desde` / `hasta`.",
+  "GET /campo/lotes/{id}/lluvia": "Registros de lluvia con `desde` / `hasta`.",
+  "POST /campo/lotes/{id}/lluvia": "Registra lluvia (idempotente).",
+  "GET /campo/tipos-cultivo": "Catálogo de cultivos con límite de humedad.",
+  "GET /silos/silos": "Lista los silos del usuario.",
+  "POST /silos/silos": "Crea un silo o silobolsa.",
+  "GET /silos/silos/{id}": "Detalle.",
+  "PUT /silos/silos/{id}": "Edita.",
+  "PUT /silos/silos/{id}/mediciones": "Humedad del grano y temperatura del núcleo.",
+  "GET /silos/silos/{id}/stock": "Stock actual (entradas − salidas).",
+  "GET /silos/silos/{id}/movimientos": "Historial con `desde` / `hasta`.",
+  "POST /silos/silos/{id}/movimientos": "Entrada o salida (idempotente, con bloqueo).",
+  "GET /mercado/cotizaciones": "Historial por `tipo_cultivo_id`, `desde`, `hasta`.",
+  "POST /mercado/cotizaciones": "Carga manual de cotización. Solo admin.",
+  "GET /mercado/cotizaciones/ultima": "Última cotización; dispara la actualización perezosa.",
+  "GET /mercado/divisas": "Historial de tipo de cambio (`oficial_bna`, `exportador`).",
+  "POST /mercado/divisas": "Carga manual de tipo de cambio.",
+  "GET /mercado/divisas/ultima": "Último tipo de cambio.",
+  "GET /mercado/insumos": "Precios de urea, PDA y gasoil.",
+  "POST /mercado/insumos": "Carga manual de insumo. Solo admin.",
+  "GET /mercado/supuestos-margen/{tipo_cultivo_id}": "Supuestos de rinde y costos del usuario.",
+  "PUT /mercado/supuestos-margen/{tipo_cultivo_id}": "Guarda los supuestos.",
+  "GET /mercado/margen/{tipo_cultivo_id}": "Margen neto por hectárea en USD y ARS.",
+  "GET /mercado/silos/{silo_id}/indice-venta": "Último índice ya calculado (solo consulta, sin efectos). `404 sin_datos` si todavía no existe.",
+  "POST /mercado/silos/{silo_id}/indice-venta": "Calcula un índice nuevo, lo guarda y publica el evento. Requiere `clave_idempotencia`.",
+  "GET /mercado/silos/{silo_id}/indice-venta/historial": "Resultados anteriores del índice.",
+  "GET /alertas/alertas": "Lista del usuario (`estado`, `tipo`, `desde_id`).",
+  "GET /alertas/alertas/feed": "Feed SSE en tiempo real.",
+  "GET /alertas/alertas/{id}": "Detalle.",
+  "PATCH /alertas/alertas/{id}/atender": "Pasa a `attended`.",
+  "PATCH /alertas/alertas/{id}/resolver": "Pasa a `resolved`.",
+  "GET /alertas/reglas": "Reglas globales.",
+  "POST /alertas/reglas": "Crea una regla. Solo admin.",
+  "PUT /alertas/reglas/{id}": "Edita una regla. Solo admin.",
+  "GET /alertas/objetivos-precio": "Objetivos de precio del usuario (`activo`).",
+  "POST /alertas/objetivos-precio": "Crea un objetivo (deduplicado por contenido).",
+  "PUT /alertas/objetivos-precio/{id}": "Edita.",
+  "DELETE /alertas/objetivos-precio/{id}": "Elimina.",
+  "POST /auth/contratacion": "Contrata un plan: crea la cuenta y su administrador único; la contraseña temporal llega por correo. Pública.",
+  "POST /auth/primer-ingreso": "Datos personales + contraseña propia. Solo una vez, y solo si está pendiente.",
+  "GET /auth/perfil": "Perfil del usuario autenticado.",
+  "PUT /auth/perfil": "Edita datos personales (nombre, apellido, teléfono, profesión).",
+  "GET /campo/cuenta": "Plan, límites y uso de la cuenta. Solo admin.",
+  "PUT /campo/cuenta/plan": "Cambio de plan simulado; un plan menor se rechaza si el uso actual no cabe. Solo admin.",
+  "POST /campo/establecimientos/{id}/codigos": "Genera un código de registro (con vencimiento) para empleados de esa estancia. Solo admin.",
+  "GET /campo/codigos": "Códigos de la cuenta; filtro `estado` (activo, usado, revocado).",
+  "DELETE /campo/codigos/{id}": "Revoca un código activo (409 si ya fue usado).",
+  "GET /campo/empleados": "Empleados de la cuenta (paginado). Solo admin.",
+  "GET /campo/empleados/{id}": "Detalle del empleado y su estancia.",
+  "DELETE /campo/empleados/{id}": "Baja lógica: desactiva el usuario y libera el cupo del plan."
 };
+
+const HTTP_METHODS = ["get", "post", "put", "patch", "delete"];
+// Rutas que no se publican en la tabla: internas (no se exponen por el gateway), webhook (se documenta aparte) y el proxy genérico.
+const OCULTA = (p) => p.startsWith("/interno") || p.startsWith("/webhooks") || p.startsWith("/{");
+// El gateway solo aporta /resumen y /estado: las rutas /auth/* de su spec ya salen del spec de Auth.
+const GATEWAY_RUTAS = new Set(["/resumen", "/estado"]);
+
+/** Resumen del spec sin el prefijo "GET /ruta:" ni saltos de línea, como último recurso de descripción. */
+const resumen = (op) => String(op.summary ?? "").split("\n")[0].replace(/^[A-Z]+ \/\S*:\s*/, "").trim();
+
+/** Rutas públicas tal como las ve el cliente: BASE_URL + ruta. Generadas desde los specs. */
+const ROUTES = Object.fromEntries(
+  Object.entries(SPECS).map(([svc, spec]) => [
+    svc,
+    Object.entries(spec.paths)
+      .filter(([p]) => (svc === "gateway" ? GATEWAY_RUTAS.has(p) : !OCULTA(p)))
+      .flatMap(([p, ops]) => {
+        const pub = svc === "gateway" ? p : `/${svc}${p}`;
+        return HTTP_METHODS.filter((m) => ops[m]).map((m) => {
+          const M = m.toUpperCase();
+          return [M, pub, DESC[`${M} ${pub}`] ?? (resumen(ops[m]) || "—")];
+        });
+      }),
+  ])
+);
 
 const TOTAL_ROUTES = Object.values(ROUTES).reduce((n, r) => n + r.length, 0);
 
@@ -126,8 +164,10 @@ const NAV = [
     icon: ShieldCheck,
     items: [
       { id: "auth-rutas", label: "Rutas" },
+      { id: "auth-contratacion", method: "POST", label: "/auth/contratacion" },
       { id: "auth-registro", method: "POST", label: "/auth/registro" },
       { id: "auth-login", method: "POST", label: "/auth/login" },
+      { id: "auth-primer-ingreso", method: "POST", label: "/auth/primer-ingreso" },
       { id: "auth-sesion", method: "GET", label: "/auth/me · logout" },
     ],
   },
@@ -166,6 +206,7 @@ const NAV = [
       { id: "supuestos", method: "PUT", label: "/mercado/supuestos-margen" },
       { id: "margen", method: "GET", label: "/mercado/margen/{id}" },
       { id: "indice-venta", method: "GET", label: "/mercado/silos/{id}/indice-venta" },
+      { id: "indice-venta-calcular", method: "POST", label: "/mercado/silos/{id}/indice-venta" },
       { id: "webhook-cotizaciones", method: "POST", label: "Webhook de cotizaciones" },
     ],
   },
@@ -355,6 +396,7 @@ const EXAMPLES = {
   "token": "9f1c2e…(64 caracteres)",
   "tipo": "Bearer",
   "expira_en": "2026-11-20T19:14:02-03:00",
+  "primer_ingreso_pendiente": false,
   "usuario": ${USUARIO_EJ.replace(/\n/g, "\n  ")}
 }`,
       },
@@ -370,6 +412,13 @@ const EXAMPLES = {
         body: `{
   "codigo": "usuario_inactivo",
   "mensaje": "El usuario está desactivado"
+}`,
+      },
+      {
+        code: "429", label: "Too Many Requests", tone: "warn", title: "Demasiados intentos (cabecera Retry-After)",
+        body: `{
+  "codigo": "demasiadas_solicitudes",
+  "mensaje": "Demasiados intentos: esperá un momento antes de reintentar"
 }`,
       },
     ],
@@ -887,7 +936,7 @@ export default function ApiDocs({ dark, onToggle }) {
             <span>
               Cola de alertas procesada por pedido vía <Code>afterResponse()</Code>
             </span>
-            <span className="sm:ml-auto">Una base MySQL por servicio · API Gateway en api.agronoma.site</span>
+            <span className="sm:ml-auto">Una base MySQL por servicio · API Gateway en {GATEWAY_HOST}</span>
           </div>
         </div>
       </section>
@@ -965,8 +1014,8 @@ export default function ApiDocs({ dark, onToggle }) {
           <Label>Convenciones & Gateway</Label>
           <div className="grid gap-4 sm:grid-cols-2">
             <Concept id="tokens" icon={ShieldCheck} title="Tokens opacos">
-              Enviá <Code>{"Authorization: Bearer <token>"}</Code> en todas las rutas, salvo <Code>POST /v1/auth/registro</Code> y{" "}
-              <Code>POST /v1/auth/login</Code>. El gateway valida contra <b>auth</b> y cachea los tokens válidos 60 s,
+              Enviá <Code>{"Authorization: Bearer <token>"}</Code> en todas las rutas, salvo <Code>POST /v1/auth/registro</Code>,{" "}
+              <Code>POST /v1/auth/login</Code> y <Code>POST /v1/auth/contratacion</Code>. El gateway valida contra <b>auth</b> y cachea los tokens válidos 60 s,
               así que un token revocado con <Code>logout</Code> puede seguir aceptándose hasta 60 s. El token de un
               sensor solo sirve para <Code>POST /v1/campo/lecturas</Code>; en cualquier otra ruta recibe{" "}
               <Code>403 sin_permiso</Code>. Los tokens de sensor se cachean solo 5 s: al regenerarlo, el anterior puede
@@ -1015,7 +1064,7 @@ export default function ApiDocs({ dark, onToggle }) {
                   [<Code key="a">404</Code>, "Recurso inexistente o de otro usuario."],
                   [<Code key="a">409</Code>, "Conflicto: clave de idempotencia ajena, secuencia repetida con otros datos, transición de alerta inválida."],
                   [<Code key="a">422</Code>, "Validación o regla de negocio (por ejemplo, stock insuficiente)."],
-                  [<Code key="a">429</Code>, "Rate limit del gateway."],
+                  [<Code key="a">429</Code>, <>Rate limit del gateway o demasiados intentos de login. La cabecera <Code>Retry-After</Code> indica los segundos de espera.</>],
                   [<Code key="a">503</Code>, "Servicio destino caído, sin responder en 3 s o con el circuit breaker abierto."],
                 ]}
               />
@@ -1089,8 +1138,33 @@ export default function ApiDocs({ dark, onToggle }) {
           <GroupTitle icon={ShieldCheck}>Auth</GroupTitle>
           <RouteCard svc="auth" />
 
+          <Endpoint id="auth-contratacion" method="POST" path="/v1/auth/contratacion">
+            <P>
+              Contrata un plan: crea la cuenta y su administrador único. Las credenciales temporales se envían por
+              correo. Ruta pública.
+            </P>
+            <SubTitle>Cuerpo de la petición (JSON)</SubTitle>
+            <Table
+              head={PARAMS_HEAD}
+              rows={[
+                R("nombre", "string · máx 80", "Nombre.", true),
+                R("apellido", "string · máx 80", "Apellido.", true),
+                R("correo", "email · máx 150", "Correo del administrador.", true),
+                R("telefono", "string · máx 30 · opcional", "Teléfono de contacto."),
+                R("plan", "string · máx 20", <><Code>core</Code>, <Code>pro</Code> o <Code>enterprise</Code>.</>, true),
+              ]}
+            />
+            <P>
+              Responde <Code>201</Code> con <Code>cuenta</Code> (<Code>id</Code>, <Code>plan</Code>),{" "}
+              <Code>administrador</Code> y un <Code>mensaje</Code>; <Code>422</Code> si falla la validación o{" "}
+              <Code>503</Code> si no se pudo completar (no se crea nada: se puede reintentar).
+            </P>
+          </Endpoint>
+
           <Endpoint id="auth-registro" method="POST" path="/v1/auth/registro">
-            <P>Alta autoservicio. Crea un usuario con rol <Code>productor</Code>. Ruta pública.</P>
+            <P>
+              Registro exclusivo de empleados, con código de estancia. Nunca crea administradores. Ruta pública.
+            </P>
             <SubTitle>Cuerpo de la petición (JSON)</SubTitle>
             <Table
               head={PARAMS_HEAD}
@@ -1099,13 +1173,16 @@ export default function ApiDocs({ dark, onToggle }) {
                 R("apellido", "string · máx 80", "Apellido.", true),
                 R("correo", "email · máx 150", "Único en el sistema.", true),
                 R("contrasena", "string · 8 a 100", "Se guarda con hash; ningún otro servicio la ve.", true),
-                R("profesion", "string · máx 40 · opcional", "Ingeniero agrónomo, Productor, Asesor técnico, Contratista, Otro."),
+                R("rol", "enum", <><Code>productor</Code>, <Code>ingeniero_agronomo</Code>, <Code>asesor_tecnico</Code>, <Code>contratista</Code> u <Code>otro</Code>.</>, true),
+                R("codigo_estancia", "string · máx 64", "Código vigente que entregó el administrador; define la cuenta y la estancia.", true),
+                R("profesion", "string · máx 40 · opcional", "Dato personal; no equivale al rol."),
                 R("telefono", "string · máx 30 · opcional", "Teléfono de contacto."),
               ]}
             />
             <P>
-              Responde <Code>201</Code> con el usuario, <Code>422</Code> si falla la validación o <Code>503</Code> si
-              auth no responde.
+              Responde <Code>201</Code>, <Code>422</Code> si falla la validación, <Code>403 limite_plan</Code> si la
+              cuenta alcanzó el límite de empleados de su plan, <Code>409 conflicto</Code> si no se pudo registrar al
+              usuario o <Code>503</Code> si no se pudo completar (no se crea nada).
             </P>
           </Endpoint>
 
@@ -1128,12 +1205,32 @@ export default function ApiDocs({ dark, onToggle }) {
                 R("token", "string", "Se envía como Bearer en el resto de las rutas."),
                 R("tipo", "string", <><Code>Bearer</Code>.</>),
                 R("expira_en", "string", "Vencimiento del token."),
+                R("primer_ingreso_pendiente", "boolean", <>Si es <Code>true</Code>, la persona debe completar <Code>POST /v1/auth/primer-ingreso</Code> antes de usar el resto de la API.</>),
                 R("usuario", "object", "Usuario autenticado (id, nombre, apellido, correo, rol, profesion, telefono, activo)."),
               ]}
             />
             <P>
-              Errores: <Code>401 credenciales_invalidas</Code> y <Code>403 usuario_inactivo</Code>.
+              Errores: <Code>401 credenciales_invalidas</Code>, <Code>403 usuario_inactivo</Code> y{" "}
+              <Code>429 demasiadas_solicitudes</Code> (con <Code>Retry-After</Code>).
             </P>
+          </Endpoint>
+
+          <Endpoint id="auth-primer-ingreso" method="POST" path="/v1/auth/primer-ingreso">
+            <P>
+              Completa los datos personales y fija la contraseña propia. Solo una vez, y solo si el primer ingreso está
+              pendiente.
+            </P>
+            <SubTitle>Cuerpo de la petición (JSON)</SubTitle>
+            <Table
+              head={PARAMS_HEAD}
+              rows={[
+                R("nombre", "string · máx 80", "Nombre.", true),
+                R("apellido", "string · máx 80", "Apellido.", true),
+                R("contrasena", "string · 8 a 100", "Contraseña nueva.", true),
+                R("telefono", "string · máx 30 · opcional", "Teléfono de contacto."),
+                R("profesion", "string · máx 40 · opcional", "Profesión."),
+              ]}
+            />
           </Endpoint>
 
           <Endpoint id="auth-sesion" method="GET" path="/v1/auth/me">
@@ -1543,11 +1640,52 @@ margen_ars_ha  = margen_usd_ha × dolar_del_dia`}
 
           <Endpoint id="indice-venta" method="GET" path="/v1/mercado/silos/{silo_id}/indice-venta">
             <P>
-              Calcula el índice de venta de un silo, lo guarda y lo devuelve. Pide los datos del silo a{" "}
-              <b>silos</b> (único llamado síncrono entre servicios, timeout 3 s) y evalúa cinco reglas ponderadas.{" "}
-              <Code>puntaje</Code> va de 0 a 100 y <Code>veredicto</Code> es <Code>sell</Code>, <Code>review</Code> o{" "}
-              <Code>wait</Code>.
+              Consulta el <b>último índice de venta ya calculado y almacenado</b> para el silo y la cuenta. Es una
+              consulta pura: no calcula un índice nuevo, no guarda filas, no publica eventos y no llama a silos, por lo
+              que puede repetirse sin efectos. La respuesta tiene el mismo formato que la del <Code>POST</Code>:{" "}
+              <Code>silo_id</Code>, <Code>puntaje</Code>, <Code>veredicto</Code>, <Code>reglas_aplicadas</Code> y{" "}
+              <Code>calculado_en</Code>.
             </P>
+            <P>
+              Si todavía no existe un índice para ese silo responde <Code>404 sin_datos</Code>; en ese caso hay que
+              calcularlo con el <Code>POST</Code>. Un silo de otra cuenta responde igual que un silo sin índice. Solo
+              administrador (<Code>403 sin_permiso</Code> para empleados). El historial está en{" "}
+              <Code>/indice-venta/historial</Code> y no cambia.
+            </P>
+          </Endpoint>
+
+          <Endpoint id="indice-venta-calcular" method="POST" path="/v1/mercado/silos/{silo_id}/indice-venta">
+            <P>
+              Calcula un índice de venta nuevo para el silo, lo guarda y publica el evento{" "}
+              <Code>indice_venta_calculado</Code>. Pide los datos del silo a <b>silos</b> (único llamado síncrono entre
+              servicios, timeout 3 s) y evalúa cinco reglas ponderadas. <Code>puntaje</Code> va de 0 a 100 y{" "}
+              <Code>veredicto</Code> es <Code>sell</Code>, <Code>review</Code> o <Code>wait</Code>. Es una acción
+              explícita: el cliente no debe llamarla al mostrar la pantalla. Solo administrador.
+            </P>
+            <SubTitle>Cuerpo de la petición (JSON)</SubTitle>
+            <Table
+              head={PARAMS_HEAD}
+              rows={[
+                R(
+                  "clave_idempotencia",
+                  "uuid v4",
+                  "Identifica la acción de cálculo. Reenviar la misma clave para el mismo silo devuelve el resultado ya guardado, sin fila nueva ni evento. Una clave nueva calcula de nuevo.",
+                  true
+                ),
+              ]}
+            />
+            <SubTitle>Respuestas</SubTitle>
+            <Table
+              head={["Código", "Cuándo"]}
+              rows={[
+                [<Code key="a">201</Code>, "Primera ejecución con esa clave: se calculó, se guardó y se publicó el evento."],
+                [<Code key="a">200</Code>, "Repetición de la misma clave y el mismo silo: devuelve el resultado anterior, sin efectos."],
+                [<Code key="a">409 conflicto</Code>, "La clave ya se usó con otro silo."],
+                [<Code key="a">422 validacion</Code>, <>Falta <Code>clave_idempotencia</Code> o no es un UUID válido.</>],
+                [<Code key="a">404 no_encontrado</Code>, "El silo no existe o es de otra cuenta."],
+                [<Code key="a">503 servicio_no_disponible</Code>, "Silos no responde. No se guarda nada."],
+              ]}
+            />
             <SubTitle>Reglas aplicadas</SubTitle>
             <Table
               head={["Regla", "Peso", "Subíndice", "Pasa si"]}
@@ -1562,10 +1700,14 @@ margen_ars_ha  = margen_usd_ha × dolar_del_dia`}
             <P>
               Cada regla devuelve <Code>id</Code>, <Code>label</Code>, <Code>weight</Code>, <Code>sub</Code>,{" "}
               <Code>pass</Code>, <Code>detail</Code> y <Code>hint</Code>. Sin datos (cotización, supuestos o mediciones)
-              la regla no pasa y el <Code>hint</Code> indica cómo cargarlos. Errores: <Code>404 no_encontrado</Code> y{" "}
-              <Code>503 servicio_no_disponible</Code> si silos no responde. El historial está en{" "}
-              <Code>/indice-venta/historial</Code>.
+              la regla no pasa y el <Code>hint</Code> indica cómo cargarlos.
             </P>
+            <Note title="Reintentos">
+              Ante un error de red o un resultado incierto, el cliente reenvía el <Code>POST</Code> con la{" "}
+              <b>misma</b> <Code>clave_idempotencia</Code>: si el primer intento sí se guardó, recibe <Code>200</Code> con
+              ese resultado y no se duplica la fila ni el evento. Un clic nuevo e intencional genera una clave nueva. El
+              gateway no reintenta este <Code>POST</Code>.
+            </Note>
           </Endpoint>
 
           <Endpoint id="webhook-cotizaciones" method="POST" path="/webhooks/cotizaciones">

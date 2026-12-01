@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { createSilo, getSilosData, registrarMovimiento, updateMediciones, updateSilo } from "../api/silos.js";
+import { createSilo, getSilosData, registrarMovimiento, updateMediciones, updateSilo, darDeBajaSilo } from "../api/silos.js";
 
 /** Silos, stock y movimientos reales desde el Gateway (/v1/silos/...). */
 export function useSilos() {
@@ -63,5 +63,6 @@ export function useSilos() {
     [reload]
   );
 
-  return { silos, movements, loading, error, reload, addMovement, addSilo, editSilo, saveMediciones };
+  const removeSilo = useCallback(async (id) => { await darDeBajaSilo(id); await reload(); }, [reload]);
+  return { silos, movements, loading, error, reload, addMovement, addSilo, editSilo, saveMediciones, removeSilo };
 }

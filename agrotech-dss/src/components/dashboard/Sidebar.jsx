@@ -5,7 +5,7 @@ const items = [
   { id: "map", label: "Telemetry Map", icon: Map },
   { id: "alerts", label: "Alert Feed", icon: BellRing },
   { id: "silos", label: "Silo Metrics", icon: Archive },
-  { id: "market", label: "Market Predict", icon: TrendingUp },
+  { id: "market", label: "Market Predict", icon: TrendingUp, adminOnly: true },
   { id: "team", label: "Team Access", icon: Users, adminOnly: true }, // empleados y códigos: solo administrador
   { id: "profile", label: "Mi perfil", icon: UserCircle },
 ];

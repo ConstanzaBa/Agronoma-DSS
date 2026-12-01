@@ -6,7 +6,6 @@ import Register from "./pages/Register.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
 import ApiDocs from "./pages/ApiDocs.jsx";
 import Contratacion from "./pages/Contratacion.jsx";
-import CorreoSimulado from "./pages/CorreoSimulado.jsx";
 import PrimerIngreso from "./pages/PrimerIngreso.jsx";
 import { useTheme } from "./hooks.js";
 import { getSession, isFirstLoginPending } from "./auth.js";
@@ -61,7 +60,6 @@ export default function App() {
         <Route path="/login" element={<GuestOnly><Login dark={dark} onToggle={toggle} /></GuestOnly>} />
         <Route path="/contratacion" element={<GuestOnly><Contratacion dark={dark} onToggle={toggle} /></GuestOnly>} />
         <Route path="/registro" element={<GuestOnly><Register dark={dark} onToggle={toggle} /></GuestOnly>} />
-        <Route path="/correo-simulado/:token" element={<CorreoSimulado dark={dark} onToggle={toggle} />} />
         <Route path="/primer-ingreso" element={<RequireFirstLogin><PrimerIngreso dark={dark} onToggle={toggle} /></RequireFirstLogin>} />
         <Route path="/dashboard" element={<RequireAuth><Dashboard dark={dark} onToggle={toggle} /></RequireAuth>} />
         <Route path="/docs" element={<ApiDocs dark={dark} onToggle={toggle} />} />

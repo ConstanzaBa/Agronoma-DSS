@@ -363,7 +363,7 @@ const SCHEMAS = {
         })),
       ];
     },
-    build: (f, { edit, initial }) => {
+    build: (f, { edit }) => {
       const e = {};
       const tipo = edit ? initial?.tipo : f.tipo;
       const parametros = {};
@@ -618,7 +618,7 @@ const SCHEMAS = {
         placeholder: "25",
       },
     ],
-    build: (f, { edit }) => {
+    build: (f, { edit, initial }) => {
       const e = {};
       const nombre = f.nombre.trim();
       if (!nombre) e.nombre = "Ingresá un nombre.";
@@ -633,9 +633,13 @@ const SCHEMAS = {
         tipo: f.tipo,
         capacidad_tn: num(f.capacidad),
         tipo_cultivo_id: f.cultivo ? Number(f.cultivo) : null,
-        temperatura_limite_c: optNum(f.temp),
       };
-      if (!edit) body.establecimiento_id = Number(f.est);
+      if (!edit) {
+        body.establecimiento_id = Number(f.est);
+        if (f.temp.trim() !== "") body.temperatura_limite_c = optNum(f.temp);
+      } else if (f.temp !== s(initial?.temperatura_limite_c)) {
+        body.temperatura_limite_c = optNum(f.temp);
+      }
       return { e, body };
     },
   },

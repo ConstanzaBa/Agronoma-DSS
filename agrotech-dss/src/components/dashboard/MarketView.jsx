@@ -67,10 +67,10 @@ function QuotesTable({ quotes, loading, loadError, onPrice }) {
               <tr key={q.id}>
                 <td className="py-3 pr-3 font-semibold text-canopy-900 dark:text-white">
                   {q.crop}
-                  {q.date && (
+                  {(q.date || q.source || q.stale) && (
                     <span className="block font-mono text-[10px] font-normal text-canopy-500 dark:text-canopy-400">
                       {q.date}
-                      {q.stale ? " · desactualizada" : ""}
+                      {q.stale ? " · desactualizada" : ""}{q.source ? ` · ${q.source}` : ""}
                     </span>
                   )}
                 </td>
@@ -137,7 +137,7 @@ const SECTIONS = [
 ];
 
 /** Pestaña "Market Predict": resumen (cotizaciones + índice de venta) y secciones de Mercado. */
-export default function MarketView({ quotes, quotesLoading, quotesError, silos, silosLoading, opp, oppLoading, oppError, oppSiloId, onPrice, onSilo, tipos = [], version = 0, actions = {} }) {
+export default function MarketView({ quotes, quotesLoading, quotesError, silos, silosLoading, opp, oppLoading, oppError, oppSiloId, sinIndice = false, calculando = false, calcError = "", calcPendiente = false, onCalcular, onPrice, onSilo, tipos = [], version = 0, actions = {} }) {
   // Margen, supuestos, índice de venta e historial: solo administrador. Cotizaciones, divisas e insumos: todos (solo lectura).
   const admin = isAdmin();
   const sections = SECTIONS.filter((s) => s.id !== "margen" || admin);
@@ -203,13 +203,30 @@ export default function MarketView({ quotes, quotesLoading, quotesError, silos, 
                 )}
               </div>
 
+              {silos.length > 0 && (
+                <div className="mt-4 flex flex-wrap items-center gap-3">
+                  <button
+                    onClick={onCalcular}
+                    disabled={calculando}
+                    className="rounded-lg bg-orange-500 px-4 py-2 text-sm font-bold text-white transition hover:bg-orange-600 disabled:opacity-80"
+                  >
+                    {calculando ? "Calculando…" : calcPendiente ? "Reintentar cálculo" : opp ? "Recalcular índice" : "Calcular índice"}
+                  </button>
+                  {calcError && (
+                    <span role="alert" className="text-sm text-red-600 dark:text-red-400">
+                      {calcError}
+                    </span>
+                  )}
+                </div>
+              )}
+
               {silos.length === 0 && !silosLoading && (
                 <EmptyAction text="Todavía no hay silos: agregá uno para calcular el índice de venta." action="Agregar silo" onAction={actions.onAddSilo} />
               )}
               {silos.length === 0 && silosLoading && <p className="mt-5 font-mono text-sm text-canopy-600 dark:text-canopy-300">Cargando silos…</p>}
               {silos.length > 0 && !opp && (
                 <p role={oppError ? "alert" : undefined} className={`mt-5 text-sm ${oppError ? "text-red-600 dark:text-red-400" : "font-mono text-canopy-600 dark:text-canopy-300"}`}>
-                  {oppError || "Calculando índice de venta…"}
+                  {oppError || (sinIndice ? "Todavía no se calculó el índice de venta de este silo. Usá «Calcular índice»." : "Cargando índice de venta…")}
                 </p>
               )}
               {opp && <OppBody opp={opp} handlers={handlers} loading={oppLoading} />}

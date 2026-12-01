@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { CloudRain, Copy, Cpu, KeyRound, Loader2, MapPin, Plus, Power, RefreshCw } from "lucide-react";
 import { Card, monoLabel } from "./ui.jsx";
-import { getClima, getLote, listLecturas, regenerarTokenDispositivo, setDispositivoActivo } from "../../api/campo.js";
+import { getClima, getLote, listLecturas, regenerarTokenDispositivo, setDispositivoActivo, sincronizarSensores } from "../../api/campo.js";
 import { useDialog } from "../dialog/DialogProvider.jsx";
 
 const DAY_MS = 86400000;
@@ -80,13 +80,15 @@ function TokenModal({ info, onClose }) {
  *  lecturas (GET /campo/lotes/{id}/lecturas) y lluvia (los registros ya cargados por useLluvia).
  * `refreshKey` fuerza la recarga tras crear un sensor.
  */
-export default function LotDetailPanel({ lot, zone, onSelectLot, rain = [], refreshKey = 0, onAddDevice, onRain, canManage = true }) {
+export default function LotDetailPanel({ lot, zone, onSelectLot, rain = [], refreshKey = 0, onAddDevice, onRain, canManage = true, onSensorsSynced }) {
   const [clima, setClima] = useState({ state: "idle" }); // idle | loading | done | error
   const [dev, setDev] = useState({ state: "idle", items: [] });
   const [lect, setLect] = useState({ state: "idle", items: [] });
   const [tick, setTick] = useState(0);
   const [busyId, setBusyId] = useState(null); // sensor con una operación en curso
-  const [newToken, setNewToken] = useState(null); // { nombre, token } — solo en memoria
+  const [newToken, setNewToken] = useState(null);
+  const [scenario, setScenario] = useState("normal");
+  const [syncing, setSyncing] = useState(false); // { nombre, token } — solo en memoria
   const dialog = useDialog();
 
   const zoneId = zone?.id;
@@ -123,6 +125,19 @@ export default function LotDetailPanel({ lot, zone, onSelectLot, rain = [], refr
   }, [lotId, refreshKey, tick]);
 
   const refresh = useCallback(() => setTick((t) => t + 1), []);
+  const syncSensors = async () => {
+    if (!lotId || syncing || !canManage) return;
+    setSyncing(true);
+    try {
+      const result = await sincronizarSensores(lotId, scenario);
+      refresh();
+      onSensorsSynced?.(result);
+    } catch (err) {
+      await fail("No se pudieron sincronizar los sensores", err);
+    } finally {
+      setSyncing(false);
+    }
+  };
 
   // Al cambiar de lote se descarta cualquier token que siguiera visible.
   useEffect(() => setNewToken(null), [lotId]);
@@ -263,11 +278,17 @@ export default function LotDetailPanel({ lot, zone, onSelectLot, rain = [], refr
 
         <Sub
           title={`Sensores del lote · ${lot.name}`}
-          action={canManage &&
+          action={canManage && <div className="flex flex-wrap items-center gap-2">
+            <select aria-label="Escenario de simulación" value={scenario} onChange={(e) => setScenario(e.target.value)} className="rounded border border-canopy-300 bg-white px-2 py-1 text-xs dark:border-white/15 dark:bg-[#0b1522] dark:text-white">
+              <option value="normal">normal</option><option value="warning">warning</option><option value="critical">critical</option>
+            </select>
+            <button disabled={syncing} onClick={syncSensors} className="inline-flex items-center gap-1 text-xs font-semibold text-orange-600 hover:underline disabled:opacity-50 dark:text-gold-300">
+              {syncing ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />} Simular
+            </button>
             <button onClick={onAddDevice} className="inline-flex items-center gap-1 text-xs font-semibold text-canopy-600 hover:underline dark:text-gold-300">
               <Plus size={13} /> Nuevo sensor
             </button>
-          }
+          </div>}
         >
           {dev.state === "loading" && dev.items.length === 0 && <Spin />}
           {dev.state === "error" && <Muted>{dev.msg || "No se pudieron cargar los sensores."}</Muted>}
@@ -303,7 +324,7 @@ export default function LotDetailPanel({ lot, zone, onSelectLot, rain = [], refr
                   <th className="pb-1 font-medium">Fecha</th>
                   <th className="pb-1 font-medium">Sensor</th>
                   <th className="pb-1 font-medium">Humedad suelo</th>
-                  <th className="pb-1 font-medium">Temp.</th>
+                  <th className="pb-1 font-medium">Temp.</th><th className="pb-1 font-medium">Origen</th>
                 </tr>
               </thead>
               <tbody className="text-canopy-900 dark:text-white">
@@ -313,6 +334,7 @@ export default function LotDetailPanel({ lot, zone, onSelectLot, rain = [], refr
                     <td className="max-w-[110px] truncate py-0.5 text-xs">{sensorName(r.dispositivo_id)}</td>
                     <td className="py-0.5">{show(r.humedad_suelo_pct, "%")}</td>
                     <td className="py-0.5">{show(r.temperatura_c, "°C")}</td>
+                    <td className="py-0.5 text-xs text-canopy-500">{r.simulada ? "Simulada" : ""}</td>
                   </tr>
                 ))}
               </tbody>

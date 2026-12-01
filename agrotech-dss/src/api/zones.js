@@ -4,14 +4,9 @@ import { centroid } from "../data/geo.js";
 // Modelo del frontend: "zona" = establecimiento del backend; "lote" = lote.
 // Se mantiene la forma que consumen SectorMap / FieldsSheet / TelemetryChart.
 
-const levelOf = (m) => (m < 20 ? "critical" : m < 35 ? "warning" : "optimal");
-
 function statusOf(lote) {
-  const e = String(lote.estado ?? "").toLowerCase();
-  if (/(cr[ií]tic|critical)/.test(e)) return "critical";
-  if (/(alert|advert|warning|precauci)/.test(e)) return "warning";
-  if (/([oó]ptim|normal|optimal|ok)/.test(e)) return "optimal";
-  return lote.ultima_humedad_suelo_pct != null ? levelOf(Number(lote.ultima_humedad_suelo_pct)) : "optimal";
+  const estado = String(lote.estado ?? "").toLowerCase();
+  return ["optimal", "warning", "critical"].includes(estado) ? estado : "unknown";
 }
 
 function cropLabel(lote, tipos) {

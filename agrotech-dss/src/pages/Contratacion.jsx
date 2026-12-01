@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { AlertCircle, CheckCircle2, Loader2, Mail, MailOpen, User } from "lucide-react";
+import { AlertCircle, CheckCircle2, Loader2, Mail, User } from "lucide-react";
 import AuthLayout, { primaryBtn } from "../components/auth/AuthLayout.jsx";
 import { Field } from "../components/auth/Field.jsx";
 import { contratar } from "../api/auth.js";
@@ -62,7 +62,6 @@ export default function Contratacion({ dark, onToggle }) {
     }
   };
 
-  const demoToken = done?.correo_simulado?.token;
   const plan = PLANS.find((p) => p.id === form.plan);
 
   return (
@@ -94,12 +93,7 @@ export default function Contratacion({ dark, onToggle }) {
             Plan {plan?.name}. Te enviamos una contraseña temporal a <b>{form.email.trim()}</b>. Ingresá con ella: en tu
             primer ingreso vas a completar tus datos y elegir una contraseña nueva.
           </p>
-          {demoToken && (
-            <Link to={`/correo-simulado/${encodeURIComponent(demoToken)}`} className={`${primaryBtn} mt-5`}>
-              <MailOpen size={15} /> Ver correo simulado (demo)
-            </Link>
-          )}
-          <Link to="/login" className={`${primaryBtn} mt-3`}>
+          <Link to="/login" className={`${primaryBtn} mt-5`}>
             Ir a iniciar sesión
           </Link>
         </div>

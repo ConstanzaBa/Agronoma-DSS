@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { isAdmin } from "../auth.js";
 import { atenderAlerta, listAlertas, mapAlerta, resolverAlerta, streamAlertas } from "../api/alertas.js";
 
 // Con el feed SSE conectado solo llegan alertas NUEVAS (no los cambios de estado atendida/resuelta),
@@ -30,7 +31,7 @@ export function useAlertas() {
     if (!silent) setLoading(true);
     try {
       const list = await listAlertas();
-      const mapped = list.map(mapAlerta).sort(byIdDesc);
+      const mapped = list.filter((a) => isAdmin() || !["market", "price_target"].includes(a.tipo)).map(mapAlerta).sort(byIdDesc);
       for (const a of mapped) if (a.id > lastIdRef.current) lastIdRef.current = a.id;
       loadedRef.current = true;
       setAlerts(mapped);
@@ -44,6 +45,7 @@ export function useAlertas() {
 
   /** Alerta recibida por SSE: se agrega solo si su id no existe (sin duplicar). */
   const pushAlerta = useCallback((raw) => {
+    if (!isAdmin() && ["market", "price_target"].includes(raw?.tipo)) return;
     const m = mapAlerta(raw);
     if (m.id == null) return;
     setAlerts((prev) => (prev.some((a) => a.id === m.id) ? prev : [m, ...prev].sort(byIdDesc)));
@@ -73,6 +75,7 @@ export function useAlertas() {
       let buffered = 0;
       let retryMs = DEFAULT_RETRY_MS;
       let lastRecover = 0;
+      let connectedOnce = false;
 
       while (!stopped) {
         if (document.hidden) {
@@ -85,11 +88,13 @@ export function useAlertas() {
           continue;
         }
 
+        if (connectedOnce) await reload({ silent: true });
         ctrl = new AbortController();
         const t0 = Date.now();
         let firstByteMs = null;
         let sseSeen = false; // llegó contenido SSE real (no un error devuelto con 200 text/event-stream)
         let serverError = false;
+        let terminalError = false;
         let delay = retryMs;
 
         try {
@@ -116,11 +121,23 @@ export function useAlertas() {
               if (Number.isFinite(n) && n > lastIdRef.current) lastIdRef.current = n;
               pushAlerta(raw);
             },
-            onServerError: () => {
-              serverError = true;
+            onEvent: (event, payload, id) => {
+              if (event === "sync" && Number.isFinite(id)) lastIdRef.current = id;
+              if (event === "alerta_escalada") {
+                if (!isAdmin() && ["market", "price_target"].includes(payload?.tipo)) return;
+                const updated = mapAlerta(payload);
+                setAlerts((prev) => prev.map((a) => a.id === updated.id ? { ...a, ...updated } : a));
+              }
+              if (event === "error") {
+                serverError = true;
+                if (!["servicio_no_disponible", "servicio_interrumpido"].includes(payload?.codigo)) terminalError = true;
+              }
             },
+            onServerError: () => { serverError = true; },
           });
           if (stopped) break;
+          connectedOnce = true;
+          if (terminalError) return;
           delay = retryMs;
           if (serverError || !sseSeen) {
             // Error del Gateway (`event: error`) o respuesta que no es SSE: se reintenta con espera creciente.

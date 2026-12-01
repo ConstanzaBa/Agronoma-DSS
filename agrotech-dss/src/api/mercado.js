@@ -28,8 +28,8 @@ const daysAgo = (n) => {
 };
 
 export const listCotizaciones = async (tipoCultivoId, { desde, hasta } = {}, signal) => {
-  // por_pagina: máx. 100 (def. 20). Hay hasta 3 fuentes por día (manual, webhook, api).
-  const q = new URLSearchParams({ tipo_cultivo_id: String(tipoCultivoId), por_pagina: "100" });
+  // El filtro y las fechas se limitan a los parámetros declarados en OpenAPI.
+  const q = new URLSearchParams({ tipo_cultivo_id: String(tipoCultivoId) });
   if (desde) q.set("desde", desde);
   if (hasta) q.set("hasta", hasta);
   return rows(await request(`/mercado/cotizaciones?${q}`, { signal }));
@@ -39,7 +39,11 @@ export const listCotizaciones = async (tipoCultivoId, { desde, hasta } = {}, sig
 export const getCotizacionUltima = (tipoCultivoId, signal) =>
   request(`/mercado/cotizaciones/ultima?tipo_cultivo_id=${tipoCultivoId}`, { signal });
 export const createCotizacion = (body) => request("/mercado/cotizaciones", { method: "POST", body });
+/** GET /silos/{id}/indice-venta → último índice ya calculado (solo consulta). 404 `sin_datos` si todavía no existe. */
 export const getIndiceVenta = (siloId, signal) => request(`/mercado/silos/${siloId}/indice-venta`, { signal });
+/** POST /silos/{id}/indice-venta { clave_idempotencia: UUID v4 } → calcula, guarda y publica. 201 cálculo nuevo; 200 clave ya procesada (mismo resultado). */
+export const calcularIndiceVenta = (siloId, claveIdempotencia, signal) =>
+  request(`/mercado/silos/${siloId}/indice-venta`, { method: "POST", body: { clave_idempotencia: claveIdempotencia }, signal });
 
 const opt = (v) => (v == null || Number.isNaN(Number(v)) ? null : Number(v));
 const PRIORIDAD = { manual: 0, webhook: 1, api: 2 }; // misma prioridad de fuentes que el backend
@@ -70,6 +74,7 @@ export function mapQuote(tipo, ultima, cotizaciones) {
     priceArs: opt(ultima?.precio_ars_tn),
     date: ultima?.fecha_cotizacion ? String(ultima.fecha_cotizacion).slice(0, 10) : null,
     stale: !!ultima?.desactualizada,
+    source: ultima?.fuente ?? null,
     avg7,
     change: price != null && avg7 ? pctChange(price, avg7) : null,
   };
@@ -130,9 +135,9 @@ export function mapIndice(r) {
 
 // ---- Mercado ampliado: divisas, insumos, margen, supuestos e historial del índice ----
 const listAll = async (path, params, signal) => {
-  const q = new URLSearchParams({ por_pagina: "100" });
+  const q = new URLSearchParams();
   for (const [k, v] of Object.entries(params ?? {})) if (v) q.set(k, String(v));
-  return rows(await request(`${path}?${q}`, { signal }));
+  return rows(await request(`${path}${q.size ? `?${q}` : ""}`, { signal }));
 };
 
 /** GET /divisas?tipo&desde&hasta */

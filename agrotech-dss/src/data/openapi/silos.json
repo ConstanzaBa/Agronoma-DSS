@@ -1,0 +1,1072 @@
+{
+    "openapi": "3.1.2",
+    "info": {
+        "title": "AgronomaSilos",
+        "version": "0.0.1"
+    },
+    "servers": [
+        {
+            "url": "http://127.0.0.1:8003/api/v1"
+        }
+    ],
+    "paths": {
+        "/interno/despachar-eventos": {
+            "post": {
+                "operationId": "eventosInterno.despachar",
+                "description": "- `ahora=true` ignora la espera del backoff (solo manual; el cron no lo usa).\n- `reencolar_fallidos=true` devuelve eventos `fallido` al flujo normal de reintentos (intentos = 0) y despacha en el\n  mismo pedido. Es solo manual: nada los reencola autom\u00e1ticamente. `limite` (por defecto EVENTOS_LOTE) acota cu\u00e1ntos\n  y `event_id` reencola solo uno.",
+                "summary": "POST /interno/despachar-eventos: entrega los eventos pendientes de la outbox. Lo llama el cron HTTP (cada minuto,\nsin par\u00e1metros) y sirve tambi\u00e9n para la recuperaci\u00f3n manual",
+                "tags": [
+                    "EventosInterno"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "ahora": {
+                                        "type": "boolean"
+                                    },
+                                    "reencolar_fallidos": {
+                                        "type": "boolean"
+                                    },
+                                    "limite": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 100
+                                    },
+                                    "event_id": {
+                                        "type": "string",
+                                        "format": "uuid"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "type": "array"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "omitido": {
+                                                    "type": "boolean"
+                                                },
+                                                "enviados": {
+                                                    "type": "integer"
+                                                },
+                                                "fallidos": {
+                                                    "type": "integer"
+                                                },
+                                                "reintentos": {
+                                                    "type": "integer"
+                                                },
+                                                "pendientes": {
+                                                    "type": "integer",
+                                                    "minimum": 0
+                                                }
+                                            },
+                                            "required": [
+                                                "omitido",
+                                                "enviados",
+                                                "fallidos",
+                                                "reintentos",
+                                                "pendientes"
+                                            ]
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "omitido": {
+                                                    "type": "boolean"
+                                                },
+                                                "enviados": {
+                                                    "type": "integer",
+                                                    "const": 0
+                                                },
+                                                "fallidos": {
+                                                    "type": "integer",
+                                                    "const": 0
+                                                },
+                                                "reintentos": {
+                                                    "type": "integer",
+                                                    "const": 0
+                                                },
+                                                "pendientes": {
+                                                    "type": "integer",
+                                                    "minimum": 0
+                                                }
+                                            },
+                                            "required": [
+                                                "omitido",
+                                                "enviados",
+                                                "fallidos",
+                                                "reintentos",
+                                                "pendientes"
+                                            ]
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                }
+            }
+        },
+        "/interno/silos/{id}/resumen": {
+            "get": {
+                "operationId": "interno.resumen",
+                "summary": "Resumen de un silo para otros servicios. Adem\u00e1s del secreto del Gateway (middleware `gateway`) exige `X-Cuenta-Id`:\nel silo se busca dentro de esa cuenta (scope `deLaCuenta`), as\u00ed que Silos decide la pertenencia sin depender del\nconsumidor. Sin cabecera v\u00e1lida \u2192 401 no_autenticado (falla cerrado); silo de otra cuenta o inexistente \u2192 404.\nUn silo dado de baja se devuelve igual, con `dado_de_baja_en` informado",
+                "tags": [
+                    "Interno"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "silo_id": {
+                                            "type": "integer"
+                                        },
+                                        "cuenta_id": {
+                                            "type": "integer"
+                                        },
+                                        "establecimiento_id": {
+                                            "type": "integer"
+                                        },
+                                        "usuario_id": {
+                                            "type": "integer"
+                                        },
+                                        "tipo_cultivo_id": {
+                                            "type": [
+                                                "integer",
+                                                "null"
+                                            ]
+                                        },
+                                        "humedad_grano_pct": {
+                                            "type": [
+                                                "number",
+                                                "null"
+                                            ]
+                                        },
+                                        "temperatura_nucleo_c": {
+                                            "type": [
+                                                "number",
+                                                "null"
+                                            ]
+                                        },
+                                        "temperatura_limite_c": {
+                                            "type": "number"
+                                        },
+                                        "capacidad_tn": {
+                                            "type": "number"
+                                        },
+                                        "almacenado_desde": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        },
+                                        "stock_tn": {
+                                            "type": "number"
+                                        },
+                                        "medido_en": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        },
+                                        "dado_de_baja_en": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "silo_id",
+                                        "cuenta_id",
+                                        "establecimiento_id",
+                                        "usuario_id",
+                                        "tipo_cultivo_id",
+                                        "humedad_grano_pct",
+                                        "temperatura_nucleo_c",
+                                        "temperatura_limite_c",
+                                        "capacidad_tn",
+                                        "almacenado_desde",
+                                        "stock_tn",
+                                        "medido_en",
+                                        "dado_de_baja_en"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "codigo": {
+                                            "type": "string",
+                                            "const": "no_autenticado"
+                                        },
+                                        "mensaje": {
+                                            "type": "string",
+                                            "const": "Falta la cuenta del pedido"
+                                        },
+                                        "detalles": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "codigo",
+                                        "mensaje",
+                                        "detalles"
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/silos/{id}/movimientos": {
+            "get": {
+                "operationId": "movimiento.index",
+                "tags": [
+                    "Movimiento"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "desde",
+                        "in": "query",
+                        "schema": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "hasta",
+                        "in": "query",
+                        "schema": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "format": "date"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "additionalProperties": {
+                                                "type": "string"
+                                            }
+                                        },
+                                        "meta": {
+                                            "type": "object",
+                                            "properties": {
+                                                "pagina": {
+                                                    "type": "integer"
+                                                },
+                                                "por_pagina": {
+                                                    "type": "integer"
+                                                },
+                                                "total": {
+                                                    "type": "integer"
+                                                },
+                                                "ultima_pagina": {
+                                                    "type": "integer"
+                                                }
+                                            },
+                                            "required": [
+                                                "pagina",
+                                                "por_pagina",
+                                                "total",
+                                                "ultima_pagina"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data",
+                                        "meta"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                }
+            },
+            "post": {
+                "operationId": "movimiento.store",
+                "tags": [
+                    "Movimiento"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "direccion": {
+                                        "type": "string",
+                                        "enum": [
+                                            "in",
+                                            "out"
+                                        ]
+                                    },
+                                    "toneladas": {
+                                        "type": "number",
+                                        "minimum": 0.01,
+                                        "maximum": 99999999
+                                    },
+                                    "fecha_movimiento": {
+                                        "type": "string",
+                                        "format": "date"
+                                    },
+                                    "observacion": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ],
+                                        "maxLength": 255
+                                    },
+                                    "clave_idempotencia": {
+                                        "type": "string",
+                                        "format": "uuid"
+                                    }
+                                },
+                                "required": [
+                                    "direccion",
+                                    "toneladas",
+                                    "fecha_movimiento",
+                                    "clave_idempotencia"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "codigo": {
+                                            "type": "string",
+                                            "const": "conflicto"
+                                        },
+                                        "mensaje": {
+                                            "type": "string",
+                                            "const": "La clave de idempotencia ya se us\u00f3 en otro silo"
+                                        },
+                                        "detalles": {
+                                            "type": "object",
+                                            "properties": {
+                                                "motivo": {
+                                                    "type": "string",
+                                                    "const": "otro_silo"
+                                                }
+                                            },
+                                            "required": [
+                                                "motivo"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "codigo",
+                                        "mensaje",
+                                        "detalles"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                }
+            }
+        },
+        "/silos/{id}/movimientos/{mid}/anulacion": {
+            "post": {
+                "operationId": "movimiento.anular",
+                "summary": "Correcci\u00f3n mediante contramovimiento vinculado (solo admin). El movimiento original no se toca: se registra uno de\ndirecci\u00f3n opuesta, misma cantidad y fecha de hoy (UTC), con `anula_movimiento_id` apuntando al original.\nRechaza: silo dado de baja, anular una anulaci\u00f3n o anular dos veces el mismo movimiento (422 movimiento_no_anulable),\ny lo que f\u00edsicamente no cabe (stock_insuficiente / capacidad_excedida), igual que un movimiento normal",
+                "tags": [
+                    "Movimiento"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "mid",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "observacion": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ],
+                                        "maxLength": 255
+                                    },
+                                    "clave_idempotencia": {
+                                        "type": "string",
+                                        "format": "uuid"
+                                    }
+                                },
+                                "required": [
+                                    "clave_idempotencia"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    },
+                    "409": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "codigo": {
+                                            "type": "string",
+                                            "const": "conflicto"
+                                        },
+                                        "mensaje": {
+                                            "type": "string",
+                                            "const": "La clave de idempotencia ya se us\u00f3 en otro silo"
+                                        },
+                                        "detalles": {
+                                            "type": "object",
+                                            "properties": {
+                                                "motivo": {
+                                                    "type": "string",
+                                                    "const": "otro_silo"
+                                                }
+                                            },
+                                            "required": [
+                                                "motivo"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "codigo",
+                                        "mensaje",
+                                        "detalles"
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/silos": {
+            "get": {
+                "operationId": "silo.index",
+                "tags": [
+                    "Silo"
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "additionalProperties": {
+                                                "type": "string"
+                                            }
+                                        },
+                                        "meta": {
+                                            "type": "object",
+                                            "properties": {
+                                                "pagina": {
+                                                    "type": "integer"
+                                                },
+                                                "por_pagina": {
+                                                    "type": "integer"
+                                                },
+                                                "total": {
+                                                    "type": "integer"
+                                                },
+                                                "ultima_pagina": {
+                                                    "type": "integer"
+                                                }
+                                            },
+                                            "required": [
+                                                "pagina",
+                                                "por_pagina",
+                                                "total",
+                                                "ultima_pagina"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data",
+                                        "meta"
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "operationId": "silo.store",
+                "tags": [
+                    "Silo"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "nombre": {
+                                        "type": "string",
+                                        "maxLength": 80
+                                    },
+                                    "tipo": {
+                                        "type": "string",
+                                        "enum": [
+                                            "silo",
+                                            "silobolsa"
+                                        ]
+                                    },
+                                    "capacidad_tn": {
+                                        "type": "number",
+                                        "maximum": 99999999
+                                    },
+                                    "tipo_cultivo_id": {
+                                        "type": [
+                                            "integer",
+                                            "null"
+                                        ],
+                                        "minimum": 1
+                                    },
+                                    "temperatura_limite_c": {
+                                        "type": [
+                                            "number",
+                                            "null"
+                                        ],
+                                        "minimum": -50,
+                                        "maximum": 99.9
+                                    },
+                                    "establecimiento_id": {
+                                        "type": "integer",
+                                        "minimum": 1
+                                    }
+                                },
+                                "required": [
+                                    "nombre",
+                                    "tipo",
+                                    "capacidad_tn",
+                                    "establecimiento_id"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                }
+            }
+        },
+        "/silos/{id}": {
+            "get": {
+                "operationId": "silo.show",
+                "tags": [
+                    "Silo"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {}
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "put": {
+                "operationId": "silo.update",
+                "tags": [
+                    "Silo"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "nombre": {
+                                        "type": "string",
+                                        "maxLength": 80
+                                    },
+                                    "tipo": {
+                                        "type": "string",
+                                        "enum": [
+                                            "silo",
+                                            "silobolsa"
+                                        ]
+                                    },
+                                    "capacidad_tn": {
+                                        "type": "number",
+                                        "maximum": 99999999
+                                    },
+                                    "tipo_cultivo_id": {
+                                        "type": [
+                                            "integer",
+                                            "null"
+                                        ],
+                                        "minimum": 1
+                                    },
+                                    "temperatura_limite_c": {
+                                        "type": [
+                                            "number",
+                                            "null"
+                                        ],
+                                        "minimum": -50,
+                                        "maximum": 99.9
+                                    }
+                                },
+                                "required": [
+                                    "nombre",
+                                    "tipo",
+                                    "capacidad_tn"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                }
+            },
+            "delete": {
+                "operationId": "silo.destroy",
+                "summary": "DT-12. Baja l\u00f3gica (solo admin; no llama a Campo). Bajo el bloqueo de la fila: si ya est\u00e1 de baja responde 200 sin\ncambiar nada (idempotente); si tiene stock > 0 \u2192 422 silo_con_stock; si no, marca `dado_de_baja_en`.\nNo se borra ninguna fila: silo, movimientos, mediciones y eventos quedan como historial",
+                "tags": [
+                    "Silo"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Silo"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "codigo": {
+                                            "type": "string",
+                                            "const": "silo_con_stock"
+                                        },
+                                        "mensaje": {
+                                            "type": "string",
+                                            "const": "No se puede dar de baja un silo con stock"
+                                        },
+                                        "detalles": {
+                                            "type": "object",
+                                            "properties": {
+                                                "stock_tn": {
+                                                    "type": "number"
+                                                }
+                                            },
+                                            "required": [
+                                                "stock_tn"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "codigo",
+                                        "mensaje",
+                                        "detalles"
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/silos/{id}/mediciones": {
+            "put": {
+                "operationId": "silo.mediciones",
+                "tags": [
+                    "Silo"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "humedad_grano_pct": {
+                                        "type": "number",
+                                        "minimum": 0,
+                                        "maximum": 99.99
+                                    },
+                                    "temperatura_nucleo_c": {
+                                        "type": "number",
+                                        "minimum": -50,
+                                        "maximum": 99.9
+                                    }
+                                },
+                                "required": [
+                                    "humedad_grano_pct",
+                                    "temperatura_nucleo_c"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                }
+            }
+        },
+        "/silos/{id}/stock": {
+            "get": {
+                "operationId": "silo.stock",
+                "tags": [
+                    "Silo"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {}
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "components": {
+        "schemas": {
+            "Silo": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "cuenta_id": {
+                        "type": "integer"
+                    },
+                    "usuario_id": {
+                        "type": "integer"
+                    },
+                    "establecimiento_id": {
+                        "type": "integer"
+                    },
+                    "nombre": {
+                        "type": "string"
+                    },
+                    "tipo": {
+                        "type": "string"
+                    },
+                    "capacidad_tn": {
+                        "type": "number"
+                    },
+                    "tipo_cultivo_id": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    },
+                    "humedad_grano_pct": {
+                        "type": [
+                            "number",
+                            "null"
+                        ]
+                    },
+                    "temperatura_nucleo_c": {
+                        "type": [
+                            "number",
+                            "null"
+                        ]
+                    },
+                    "temperatura_limite_c": {
+                        "type": "number"
+                    },
+                    "almacenado_desde": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date"
+                    },
+                    "creado_en": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time"
+                    },
+                    "actualizado_en": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "id",
+                    "cuenta_id",
+                    "usuario_id",
+                    "establecimiento_id",
+                    "nombre",
+                    "tipo",
+                    "capacidad_tn",
+                    "tipo_cultivo_id",
+                    "humedad_grano_pct",
+                    "temperatura_nucleo_c",
+                    "temperatura_limite_c",
+                    "almacenado_desde",
+                    "creado_en",
+                    "actualizado_en"
+                ],
+                "title": "Silo"
+            }
+        },
+        "responses": {
+            "ValidationException": {
+                "description": "Validation error",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "message": {
+                                    "type": "string",
+                                    "description": "Errors overview."
+                                },
+                                "errors": {
+                                    "type": "object",
+                                    "description": "A detailed description of each field that failed validation.",
+                                    "additionalProperties": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            },
+                            "required": [
+                                "message",
+                                "errors"
+                            ]
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

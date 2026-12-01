@@ -5,16 +5,21 @@ import { ApiError, apiUrl, endSession, request } from "./http.js";
 
 // Mensajes entendibles para los 403 del backend (el cuerpo trae `codigo`; el texto original es técnico).
 const MENSAJES = {
-  sin_permiso: "No tenés permiso para esta acción: esta sección es solo para administradores.",
-  reglas_globales: "Las reglas de alerta son globales del sistema y no se pueden modificar desde tu cuenta.",
-  rol_invalido: "Tu rol no está habilitado para usar esta función. Consultá al administrador de tu cuenta.",
-  sin_estancia: "Todavía no tenés una estancia asignada, por eso no se pueden mostrar alertas. Consultá al administrador de tu cuenta.",
+  sin_permiso:
+    "No tenés permiso para esta acción: esta sección es solo para administradores.",
+  reglas_globales:
+    "Las reglas de alerta son globales del sistema y no se pueden modificar desde tu cuenta.",
+  rol_invalido:
+    "Tu rol no está habilitado para usar esta función. Consultá al administrador de tu cuenta.",
+  sin_estancia:
+    "Todavía no tenés una estancia asignada, por eso no se pueden mostrar alertas. Consultá al administrador de tu cuenta.",
 };
 async function req(path, opts) {
   try {
     return await request(path, opts);
   } catch (err) {
-    if (err instanceof ApiError && err.status === 403 && MENSAJES[err.code]) err.message = MENSAJES[err.code];
+    if (err instanceof ApiError && err.status === 403 && MENSAJES[err.code])
+      err.message = MENSAJES[err.code];
     throw err;
   }
 }
@@ -28,16 +33,18 @@ const rows = (res) => {
   return Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : [];
 };
 
-// Paginación (Agronoma - Alertas.md, Respuesta::porPagina): `por_pagina` por defecto 20, máximo 100, orden id desc.
+// El Gateway devuelve el bloque `data` y la metadata de paginación.
 // Se piden las 100 alertas más recientes. No se usa ningún parámetro de página: la guía no lo documenta.
 export const listAlertas = async (signal) =>
-  rows(await req("/alertas/alertas?por_pagina=100", { signal }));
+  rows(await req("/alertas/alertas", { signal }));
 /** GET /alertas?estado=&tipo= (filtros del backend). estado: active|attended|resolved · tipo: moisture|silo_temp|no_rain|market|price_target. */
 export const listAlertasFiltradas = async ({ estado, tipo } = {}, signal) => {
-  const q = new URLSearchParams({ por_pagina: "100" });
+  const q = new URLSearchParams();
   if (estado) q.set("estado", estado);
   if (tipo) q.set("tipo", tipo);
-  return rows(await req(`/alertas/alertas?${q}`, { signal }));
+  return rows(
+    await req(`/alertas/alertas${q.size ? `?${q}` : ""}`, { signal }),
+  );
 };
 /** GET /alertas/{id} → Alerta (incluye `datos`). */
 export const getAlerta = (id, signal) =>
@@ -117,20 +124,44 @@ const ago = (iso) => {
   return `-${Math.floor(min / 1440)}d`;
 };
 
+export function resolveLoteNombre(loteId, lotesById) {
+  if (loteId == null || loteId === "") return null;
+  const key = String(loteId);
+  const rawName =
+    lotesById instanceof Map
+      ? (lotesById.get(loteId) ?? lotesById.get(key))
+      : (lotesById?.[loteId] ?? lotesById?.[key]);
+  const clean = typeof rawName === "string" ? rawName.trim() : "";
+  return clean || `Lote #${loteId}`;
+}
+
+export function formatLoteMentions(text, lotesById) {
+  if (typeof text !== "string" || !text) return text ?? "";
+  return text.replace(/\blote\s*#\s*(\d+)\b/gi, (_, idStr) => {
+    const resolved = resolveLoteNombre(idStr, lotesById);
+    return resolved ?? `Lote #${idStr}`;
+  });
+}
+
 /** Alerta del backend → modelo de AlertCard. `attended`: ya atendida o resuelta. */
-export function mapAlerta(a) {
+export function mapAlerta(a, lotesById = {}) {
   const kind = KIND[a.tipo] ?? "moisture";
+  const loteNombre = resolveLoteNombre(a.lote_id, lotesById);
+  const baseTitle = a.titulo ?? "";
+  const baseText = a.mensaje ?? "";
   return {
     id: a.id,
+    lote_id: a.lote_id ?? null,
+    loteNombre,
     severity: ["critical", "warning", "info"].includes(a.severidad)
       ? a.severidad
       : "info",
     kind,
     tipo: a.tipo,
     estado: a.estado,
-    title: a.titulo,
+    title: formatLoteMentions(baseTitle, lotesById),
     ago: a.activada_en ? ago(a.activada_en) : "",
-    text: a.mensaje ?? "",
+    text: formatLoteMentions(baseText, lotesById),
     hl: null,
     ...(kind === "market" && !isAdmin() ? ACTIONS.silo : ACTIONS[kind]), // el índice de venta es solo del admin
     attended:
@@ -142,7 +173,7 @@ export function mapAlerta(a) {
 }
 
 // ─── Feed SSE ────────────────────────────────────────────────────────────────
-// Ruta pública por el Gateway: GET https://api.agronoma.site/v1/alertas/alertas/feed
+// Ruta pública por el Gateway: GET <VITE_API_URL>/v1/alertas/alertas/feed
 // (interno: GET /api/v1/alertas/feed). Se lee con fetch y no con EventSource porque el Gateway
 // autentica SOLO con `Authorization: Bearer` y EventSource no permite enviar cabeceras.
 // Formato del servidor:  `retry: 3000` · `: keep-alive` cada 2 s · bloques
@@ -156,7 +187,7 @@ const FEED_PATH = "/alertas/alertas/feed";
  *
  * Callbacks: onOpen(), onChunk() (llegaron bytes), onSse() (primer contenido SSE válido: `retry:`, `: keep-alive` o evento `alerta`;
  * NO se dispara con un cuerpo de error devuelto con 200 text/event-stream), onRetry(ms), onAlerta(alertaCruda, id), onServerError(payload).
- * Un 401 (o 403 usuario_inactivo) cierra la sesión igual que `request`.
+ * Solo un 401 con `codigo: no_autenticado` cierra la sesión.
  */
 export async function streamAlertas({
   lastId = 0,
@@ -166,13 +197,15 @@ export async function streamAlertas({
   onSse,
   onRetry,
   onAlerta,
+  onEvent,
   onServerError,
 } = {}) {
   const headers = { Accept: "text/event-stream" };
   const token = getToken();
   if (token) headers.Authorization = `Bearer ${token}`;
   // Cabecera permitida por el CORS del Gateway (Allow-Headers: Authorization, Content-Type, Accept, Last-Event-ID).
-  if (lastId > 0) headers["Last-Event-ID"] = String(lastId);
+  if (Number.isFinite(Number(lastId)))
+    headers["Last-Event-ID"] = String(lastId);
 
   let res;
   try {
@@ -194,17 +227,39 @@ export async function streamAlertas({
     } catch {
       /* sin cuerpo JSON */
     }
-    if (
-      res.status === 401 ||
-      (res.status === 403 && (body?.codigo === "usuario_inactivo" || body?.codigo === "sin_cuenta"))
-    )
-      endSession();
+    if (res.status === 401 && body?.codigo === "no_autenticado") endSession();
     const err = new ApiError(
       res.status,
       body,
-      (res.status === 403 && MENSAJES[body?.codigo]) || body?.mensaje || `Error ${res.status}`,
+      [
+        (res.status === 403 && MENSAJES[body?.codigo]) ||
+          body?.mensaje ||
+          `Error ${res.status}`,
+        body?.codigo ? `Código: ${body.codigo}` : "",
+      ]
+        .filter(Boolean)
+        .join(" · "),
     );
-    err.retryAfter = Number(res.headers.get("Retry-After")) || 0;
+    const retryHeader = res.headers.get("Retry-After");
+    const retrySeconds = Number(retryHeader);
+    err.retryAfter =
+      Number.isFinite(retrySeconds) && retrySeconds > 0
+        ? retrySeconds
+        : retryHeader && Number.isFinite(Date.parse(retryHeader))
+          ? Math.max(
+              0,
+              Math.ceil((Date.parse(retryHeader) - Date.now()) / 1000),
+            )
+          : 0;
+    err.requestId = res.headers.get("X-Request-Id");
+    if (err.requestId) err.message += ` (Solicitud: ${err.requestId})`;
+    if (body?.detalles) {
+      const extra =
+        typeof body.detalles === "string"
+          ? body.detalles
+          : JSON.stringify(body.detalles);
+      err.message += ` · ${extra}`;
+    }
     throw err;
   }
   if (
@@ -259,10 +314,12 @@ export async function streamAlertas({
     } catch {
       return; // data no JSON: se ignora
     }
-    if (event === "alerta") {
+    const cursor = id !== null && /^\d+$/.test(id) ? Number(id) : null;
+    if (["sync", "alerta", "alerta_escalada", "error"].includes(event))
       markSse();
-      onAlerta?.(payload, id !== null && /^\d+$/.test(id) ? Number(id) : null);
-    } else if (event === "error") onServerError?.(payload); // lo emite el Gateway si el servicio no responde
+    onEvent?.(event, payload, cursor);
+    if (event === "alerta") onAlerta?.(payload, cursor);
+    else if (event === "error") onServerError?.(payload);
   };
 
   try {

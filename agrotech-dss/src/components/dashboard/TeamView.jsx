@@ -26,6 +26,7 @@ const ESTADO = {
   activo: "bg-green-100 text-green-700 dark:bg-green-500/15 dark:text-green-400",
   usado: "bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-400",
   revocado: "bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-400",
+  vencido: "bg-canopy-100 text-canopy-600 dark:bg-white/10 dark:text-canopy-300",
 };
 
 function Badge({ estado }) {
@@ -55,12 +56,13 @@ function useList(loader) {
   return [state, load];
 }
 
-const loadCodigos = () => listCodigos();
+const loadCodigos = (estado) => () => listCodigos(estado);
 const loadEmpleados = () => listEmpleados();
 
 export default function TeamView({ zones = [], flash }) {
   const dialog = useDialog();
-  const [codes, reloadCodes] = useList(loadCodigos);
+  const [codeState, setCodeState] = useState("");
+  const [codes, reloadCodes] = useList(useCallback(loadCodigos(codeState), [codeState]));
   const [staff, reloadStaff] = useList(loadEmpleados);
   const [zoneId, setZoneId] = useState("");
   const [busy, setBusy] = useState(null); // clave de la operación en curso
@@ -89,7 +91,7 @@ export default function TeamView({ zones = [], flash }) {
       await dialog.alert({
         variant: "success",
         title: "Código generado",
-        message: code ? `Compartilo con el empleado para que se registre en “Registro de empleado”:\n\n${code}` : "El código fue generado. Lo ves en el listado.",
+        message: code ? `Copiá y guardá este código ahora. No podrá volver a consultarse:\n\n${code}` : "El backend no devolvió el código en texto plano. No estará disponible para una consulta posterior.",
       });
     } catch (err) {
       await fail("No se pudo generar el código", err); // incluye mensajes de cupo del plan
@@ -194,20 +196,20 @@ export default function TeamView({ zones = [], flash }) {
         </div>
 
         <div className="mt-4">
+          <label className="mb-3 flex items-center gap-2 text-xs text-canopy-600 dark:text-canopy-300">Filtrar estado
+            <select value={codeState} onChange={(e) => setCodeState(e.target.value)} className="rounded border border-canopy-300 bg-white px-2 py-1 dark:border-white/15 dark:bg-[#0b1522] dark:text-white">
+              <option value="">Todos</option><option value="activo">Activo</option><option value="usado">Usado</option><option value="revocado">Revocado</option><option value="vencido">Vencido</option>
+            </select>
+          </label>
           {codes.status === "loading" && codes.items.length === 0 && <p className="flex items-center gap-2 text-sm text-canopy-600 dark:text-canopy-300"><Loader2 size={14} className="animate-spin" /> Cargando códigos...</p>}
           {codes.status === "error" && <p className="text-sm text-red-500">{codes.msg}</p>}
           {codes.status === "done" && codes.items.length === 0 && <p className="text-sm text-canopy-600 dark:text-canopy-300">Todavía no generaste códigos.</p>}
           <ul className="divide-y divide-canopy-100 dark:divide-white/10">
             {codes.items.map((c) => (
               <li key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 text-sm">
-                <span className="font-mono font-bold text-canopy-900 dark:text-white">{c.codigo ?? `#${c.id}`}</span>
-                <Badge estado={c.estado} />
-                <span className="min-w-0 flex-1 truncate text-canopy-600 dark:text-canopy-300">{estanciaDe(c, zones)}</span>
-                {c.codigo && (
-                  <button onClick={() => copy(c.codigo)} className={btn} aria-label="Copiar código">
-                    <Copy size={13} /> Copiar
-                  </button>
-                )}
+                <span className="font-mono font-bold text-canopy-900 dark:text-white">#{c.id}</span>
+                <Badge estado={c.vencido ? "vencido" : c.estado} />
+                <span className="min-w-0 flex-1 truncate text-canopy-600 dark:text-canopy-300">{estanciaDe(c, zones)}{c.expira_en ? ` · Expira ${new Date(c.expira_en).toLocaleString("es-AR")}` : ""}</span>
                 {c.estado === "activo" && (
                   <button onClick={() => revocar(c)} disabled={busy === `code-${c.id}`} className={`${btn} !text-red-600 dark:!text-red-400`}>
                     {busy === `code-${c.id}` ? <Loader2 size={13} className="animate-spin" /> : <Ban size={13} />} Revocar

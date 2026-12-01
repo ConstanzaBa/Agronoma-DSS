@@ -2,32 +2,21 @@ import { ApiError, request } from "./http.js";
 import { listTiposCultivo } from "./campo.js";
 
 // Silos vía Gateway: /v1/silos/<ruta>  (interno: /api/v1/<ruta>).
-// Contrato (Agronoma - Silos.md): listados → { data: [...], meta }, `por_pagina` por defecto 20 y máximo 100.
-const MAX_PAGES = 20;
-const RECENT = 8; // "Registros recientes" muestra 8: alcanza con los 8 movimientos más nuevos de cada silo (vienen ordenados por fecha desc).
+// El Gateway devuelve listados paginados como `{ data, meta }`; se consume el bloque `data` documentado.
 
-/** GET /silos/silos?por_pagina=100 siguiendo meta.ultima_pagina (paginación estándar de Laravel: `page`). */
+
+/** GET /silos/silos → `{ data, meta }`. */
 export async function listSilos(signal) {
-  const out = [];
-  let page = 1;
-  let last = 1;
-  do {
-    const q = new URLSearchParams({ por_pagina: "100" });
-    if (page > 1) q.set("page", String(page));
-    const res = await request(`/silos/silos?${q}`, { signal });
-    out.push(...(Array.isArray(res?.data) ? res.data : []));
-    last = Number(res?.meta?.ultima_pagina) || 1;
-    page++;
-  } while (page <= last && page <= MAX_PAGES);
-  return out;
+  const res = await request("/silos/silos", { signal });
+  return Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
 }
 
 /** GET /silos/{id}/stock → { silo_id, capacidad_tn, ocupacion_pct, entradas_tn, salidas_tn, stock_tn } (toneladas). */
 export const getSiloStock = (id, signal) => request(`/silos/silos/${id}/stock`, { signal });
 
-/** GET /silos/{id}/movimientos → { data: [Movimiento], meta }, orden fecha_movimiento desc, id desc. */
+/** GET /silos/{id}/movimientos → `{ data, meta }`, orden fecha_movimiento desc, id desc. */
 export const listMovimientos = async (id, signal) => {
-  const res = await request(`/silos/silos/${id}/movimientos?por_pagina=${RECENT}`, { signal });
+  const res = await request(`/silos/silos/${id}/movimientos`, { signal });
   return Array.isArray(res?.data) ? res.data : [];
 };
 
@@ -57,7 +46,9 @@ export function mapSilo(s, stock, tipos = []) {
     grainMoisture: opt(s.humedad_grano_pct),
     temp: opt(s.temperatura_nucleo_c),
     moistureLimit: opt(tipo?.limite_humedad_pct), // GET /campo/tipos-cultivo
-    tempLimit: Number(s.temperatura_limite_c), // no nulo: el backend lo completa con 25
+    tempLimit: opt(s.temperatura_limite_c),
+    measuredAt: s.medido_en ?? null,
+    deletedAt: s.dado_de_baja_en ?? null,
     days: daysSince(s.almacenado_desde),
     maxDays: opt(tipo?.dias_almacenamiento_seguro), // GET /campo/tipos-cultivo
   };
@@ -74,6 +65,7 @@ export function mapMovimiento(m, siloName) {
     tons: Number(m.toneladas),
     date: String(m.fecha_movimiento).slice(0, 10),
     note: m.observacion ?? "",
+    annulsMovementId: m.anula_movimiento_id ?? null,
   };
 }
 
@@ -129,3 +121,13 @@ export const registrarMovimiento = (siloId, { direction, tons, date, note, key }
     observacion: note ? note.slice(0, 255) : null,
     clave_idempotencia: key ?? crypto.randomUUID(),
   });
+
+/** DELETE /silos/silos/{id}: baja lógica exclusiva del administrador. */
+export const darDeBajaSilo = (id) => conMensajes(request(`/silos/silos/${id}`, { method: "DELETE" }));
+
+/** POST /silos/silos/{id}/movimientos/{movimientoId}/anulacion. */
+export const anularMovimiento = (id, movimientoId, { key, observacion } = {}) =>
+  conMensajes(request(`/silos/silos/${id}/movimientos/${movimientoId}/anulacion`, {
+    method: "POST",
+    body: { clave_idempotencia: key ?? crypto.randomUUID(), ...(observacion ? { observacion: observacion.slice(0, 255) } : {}) },
+  }));

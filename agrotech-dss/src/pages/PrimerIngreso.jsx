@@ -13,7 +13,7 @@ import { getSession, isFirstLoginPending, setPendingFirstLogin, signOut, syncFro
  */
 export default function PrimerIngreso({ dark, onToggle }) {
   const navigate = useNavigate();
-  const [form, setForm] = useState({ nombre: "", apellido: "", telefono: "", profesion: "", actual: "", password: "", confirm: "" });
+  const [form, setForm] = useState({ nombre: "", apellido: "", telefono: "", profesion: "", password: "", confirm: "" });
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
 
@@ -43,10 +43,8 @@ export default function PrimerIngreso({ dark, onToggle }) {
     const e = {};
     if (!form.nombre.trim()) e.nombre = "Requerido.";
     if (!form.apellido.trim()) e.apellido = "Requerido.";
-    if (!form.actual) e.actual = "Ingresá la contraseña temporal.";
     if (form.password.length < 8) e.password = "Mínimo 8 caracteres.";
     else if (!/\d/.test(form.password) || !/[A-Za-z]/.test(form.password)) e.password = "Combiná letras y números.";
-    else if (form.password === form.actual) e.password = "Debe ser distinta de la temporal.";
     if (form.confirm !== form.password) e.confirm = "Las contraseñas no coinciden.";
     return e;
   };
@@ -63,7 +61,6 @@ export default function PrimerIngreso({ dark, onToggle }) {
         apellido: form.apellido.trim(),
         telefono: form.telefono.trim(),
         profesion: form.profesion.trim(),
-        contrasena_actual: form.actual,
         contrasena: form.password,
       });
       // Se habilita el acceso normal conservando la sesión vigente. Se refresca el usuario desde el backend.
@@ -82,7 +79,6 @@ export default function PrimerIngreso({ dark, onToggle }) {
       if (f.apellido) next.apellido = f.apellido;
       if (f.telefono) next.telefono = f.telefono;
       if (f.profesion) next.profesion = f.profesion;
-      if (f.contrasena_actual) next.actual = f.contrasena_actual;
       if (f.contrasena) next.password = f.contrasena;
       if (!Object.keys(next).length) next.form = err.message || "No se pudo completar el primer ingreso.";
       setErrors(next);
@@ -105,7 +101,7 @@ export default function PrimerIngreso({ dark, onToggle }) {
       dark={dark}
       onToggle={onToggle}
       title="Primer ingreso"
-      subtitle="Completá tus datos y cambiá la contraseña temporal para empezar a usar el panel."
+      subtitle="Completá tus datos y elegí una contraseña propia para empezar a usar el panel."
       footer={
         <button type="button" onClick={salir} className="font-bold text-canopy-600 underline-offset-4 hover:underline dark:text-gold-400">
           Cerrar sesión
@@ -128,7 +124,6 @@ export default function PrimerIngreso({ dark, onToggle }) {
           <Field id="profesion" label="Profesión (opcional)" icon={Briefcase} value={form.profesion} onChange={set("profesion")} error={errors.profesion} />
         </div>
 
-        <PasswordField id="actual" label="Contraseña temporal" autoComplete="current-password" icon={Lock} value={form.actual} onChange={set("actual")} error={errors.actual} />
         <div>
           <PasswordField id="password" label="Contraseña nueva" autoComplete="new-password" icon={Lock} placeholder="Mínimo 8 caracteres" value={form.password} onChange={set("password")} error={errors.password} />
           <PasswordStrength value={form.password} />

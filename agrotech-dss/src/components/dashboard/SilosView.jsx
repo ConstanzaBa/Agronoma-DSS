@@ -26,14 +26,15 @@ function Bar({ pct, cls }) {
 function statusOf(s) {
   const limit = s.moistureLimit; // del catálogo de cultivos; null = sin límite definido
   const issues = [];
-  if (s.temp != null && s.temp > s.tempLimit) issues.push(`Temp +${(s.temp - s.tempLimit).toFixed(1)}°C`);
+  if (s.temp != null && s.tempLimit != null && s.temp > s.tempLimit) issues.push(`Temp +${(s.temp - s.tempLimit).toFixed(1)}°C`);
   if (s.grainMoisture != null && limit != null && s.grainMoisture > limit) issues.push("Humedad alta");
   if (s.maxDays && s.days / s.maxDays >= 0.9) issues.push("Plazo por vencer");
   return { issues, warn: issues.length > 0, limit };
 }
 
 /** Pestaña "Silo Metrics": estado de cada silo + registros recientes de la carga manual. */
-export default function SilosView({ silos, loads, rain30, loading = false, error = "", onRetry, onRegister, onAddSilo, onDetail }) {
+export default function SilosView({ silos, loads, rain30, loading = false, error = "", onRetry, onRegister, onAddSilo, onDetail, isAdmin = false, onDeleteSilo }) {
+  const activeSilos = silos.filter((s) => !s.deletedAt);
   const stock = silos.reduce((a, s) => a + s.tons, 0);
   const capacity = silos.reduce((a, s) => a + s.capacity, 0);
   const measured = silos.filter((s) => s.grainMoisture != null);
@@ -62,7 +63,7 @@ export default function SilosView({ silos, loads, rain30, loading = false, error
           <h2 className="text-2xl font-bold text-canopy-900 dark:text-white">Silo Metrics</h2>
           <p className="mt-1 font-mono text-sm text-canopy-600 dark:text-canopy-300">Stock, temperatura y humedad por silo.</p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {onAddSilo && (
 <button
             onClick={onAddSilo}
@@ -71,7 +72,7 @@ export default function SilosView({ silos, loads, rain30, loading = false, error
             <Plus size={16} /> Agregar silo
           </button>
 )}
-          {silos.length > 0 && (
+          {activeSilos.length > 0 && (
             <button
               onClick={() => onRegister({ kind: "silo" })}
               className="inline-flex items-center gap-2 rounded-lg bg-orange-500 px-4 py-2.5 text-sm font-bold text-white shadow-md transition hover:bg-orange-600"
@@ -147,7 +148,7 @@ export default function SilosView({ silos, loads, rain30, loading = false, error
                 <div className="rounded-lg bg-canopy-50 p-3 dark:bg-white/[0.04]">
                   <dt className="font-mono text-[10px] uppercase tracking-wider text-canopy-600 dark:text-canopy-300">Temp.</dt>
                   <dd className={`mt-1 text-lg font-bold ${s.temp != null && s.temp > s.tempLimit ? "text-red-500" : "text-canopy-900 dark:text-white"}`}>{s.temp == null ? "—" : `${s.temp}°C`}</dd>
-                  <dd className="font-mono text-[10px] text-canopy-500 dark:text-canopy-400">máx {s.tempLimit}°C</dd>
+                  <dd className="font-mono text-[10px] text-canopy-500 dark:text-canopy-400">{s.tempLimit == null ? "sin límite" : `máx ${s.tempLimit}°C`}</dd>
                 </div>
                 <div className="rounded-lg bg-canopy-50 p-3 dark:bg-white/[0.04]">
                   <dt className="font-mono text-[10px] uppercase tracking-wider text-canopy-600 dark:text-canopy-300">Humedad</dt>
@@ -169,6 +170,8 @@ export default function SilosView({ silos, loads, rain30, loading = false, error
                 <p className="mt-3 text-xs font-medium text-amber-700 dark:text-amber-300">⚠ {st.issues.join(" · ")}</p>
               )}
 
+              {s.deletedAt && <p className="mt-2 text-xs text-canopy-500">Dado de baja: {new Date(s.deletedAt).toLocaleString("es-AR")}</p>}
+              {s.measuredAt && <p className="mt-1 text-xs text-canopy-500">Última medición: {new Date(s.measuredAt).toLocaleString("es-AR")}</p>}
               <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2">
                 <button
                   onClick={() => onDetail(s.id)}
@@ -176,12 +179,13 @@ export default function SilosView({ silos, loads, rain30, loading = false, error
                 >
                   Ver detalle →
                 </button>
-                <button
+                {!s.deletedAt && <button
                   onClick={() => onRegister({ kind: "silo", siloId: s.id })}
                   className="text-sm font-semibold text-canopy-600 hover:underline dark:text-gold-300"
                 >
                   Registrar ingreso / despacho →
-                </button>
+                </button>}
+                {isAdmin && !s.deletedAt && onDeleteSilo && <button onClick={() => onDeleteSilo(s.id)} className="text-sm font-semibold text-red-600 hover:underline">Dar de baja</button>}
               </div>
             </Card>
           );
@@ -209,7 +213,7 @@ export default function SilosView({ silos, loads, rain30, loading = false, error
                     <p className="truncate text-sm font-semibold text-canopy-900 dark:text-white">{title}</p>
                     <p className="truncate font-mono text-xs text-canopy-600 dark:text-canopy-300">
                       {l.date}
-                      {l.note ? ` · ${l.note}` : ""}
+                      {l.note ? ` · ${l.note}` : ""}{l.annulsMovementId ? ` · Anula #${l.annulsMovementId}` : ""}
                     </p>
                   </div>
 

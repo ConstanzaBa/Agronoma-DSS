@@ -62,9 +62,11 @@ export default function ManualEntryModal({ open, initial, lots, silos, onClose, 
     const v = parseFloat(String(form.value).replace(",", "."));
     const e = {};
     if (!(v > 0)) e.value = "Ingresá un valor mayor a 0.";
+    else if (kind === "silo" && v < 0.01) e.value = "La cantidad mínima es 0,01 t.";
     else if (kind === "rain" && v > 500) e.value = "Valor fuera de rango (máx. 500 mm).";
     if (kind === "rain" && !form.lotId) e.lotId = "Elegí un lote.";
-    if (kind === "silo" && silo && v > 0) {
+    if (kind === "silo" && silo?.deletedAt) e.value = "Este silo está dado de baja y no admite movimientos.";
+    if (kind === "silo" && silo && !silo.deletedAt && v > 0) {
       if (form.direction === "out" && v > silo.tons) e.value = `El ${silo.name} solo tiene ${silo.tons} t.`;
       if (form.direction === "in" && silo.tons + v > silo.capacity)
         e.value = `Supera la capacidad: quedan ${(silo.capacity - silo.tons).toFixed(0)} t libres.`;

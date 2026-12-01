@@ -9,10 +9,6 @@ export const login = (correo, contrasena) =>
 export const contratar = ({ nombre, apellido, correo, plan }) =>
   request("/auth/contratacion", { method: "POST", auth: false, body: { nombre, apellido, correo, plan } });
 
-/** Solo demo. Público. 404 si la función está desactivada; el token vence y deja de servir tras el primer ingreso. */
-export const getCorreoSimulado = (token, signal) =>
-  request(`/auth/correo-simulado/${encodeURIComponent(token)}`, { auth: false, signal });
-
 /**
  * Registro EXCLUSIVO de empleados. Nunca se envía rol=admin ni IDs de cuenta/usuario/empleado/estancia:
  * la pertenencia la resuelve el backend a partir de codigo_estancia.
@@ -28,14 +24,13 @@ export const getMe = () => request("/auth/me");
 export const logout = () => request("/auth/logout", { method: "POST" });
 
 /**
- * Primer ingreso: completa datos personales y cambia la contraseña temporal.
- * SUPUESTO (el contrato no detalla el cuerpo): contrasena_actual (la temporal), contrasena (la nueva) y
- * los datos personales nombre / apellido / telefono / profesion. Si el backend usa otros nombres, se ajusta solo aquí.
+ * Primer ingreso (POST /auth/primer-ingreso): datos personales + contraseña propia (8 a 100 caracteres).
+ * Contrato: nombre, apellido y contrasena requeridos; telefono y profesion opcionales. Solo una vez, y solo si está pendiente.
  */
-export const primerIngreso = ({ nombre, apellido, telefono, profesion, contrasena_actual, contrasena }) =>
+export const primerIngreso = ({ nombre, apellido, telefono, profesion, contrasena }) =>
   request("/auth/primer-ingreso", {
     method: "POST",
-    body: { nombre, apellido, telefono: telefono || null, profesion: profesion || null, contrasena_actual, contrasena },
+    body: { nombre, apellido, telefono: telefono || null, profesion: profesion || null, contrasena },
   });
 
 export const getPerfil = (signal) => request("/auth/perfil", { signal });
