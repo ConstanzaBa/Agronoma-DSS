@@ -2,285 +2,448 @@
 
 ## Introducción
 
-Agrónoma aplica diferentes patrones de diseño distribuido para separar responsabilidades, reducir el acoplamiento entre componentes y controlar la propagación de fallos.
+Agrónoma utiliza una arquitectura distribuida para separar responsabilidades, reducir el acoplamiento entre componentes y controlar la propagación de fallos. La solución está compuesta por un frontend React, un API Gateway y los servicios Auth, Campo, Silos, Mercado y Alertas. Cada servicio mantiene su propia base de datos y se comunica con los demás mediante APIs REST internas; determinados hechos de negocio se propagan mediante eventos.
 
-Los principales patrones utilizados son:
+Los principales patrones y mecanismos que pueden identificarse en la implementación son:
 
-- Proxy.
-- API Gateway.
-- Fachada.
-- Adaptador.
-- Circuit Breaker.
-- Observador distribuido.
-- Mensaje-comando.
+- API Gateway;
+- Proxy;
+- Fachada;
+- Adaptador, en integraciones concretas;
+- Circuit Breaker;
+- publicación y observación de eventos;
+- separación entre eventos y comandos;
+- Transactional Outbox y entrega mediante RabbitMQ con respaldo HTTP.
 
-Además, el diseño contempla estrategias de escalabilidad y posibles evoluciones para los componentes que pueden experimentar un mayor crecimiento de datos o carga.
+La separación por servicios también permite analizar de forma independiente qué componentes pueden experimentar mayor crecimiento de datos o carga.
+
+Es importante distinguir la aplicación real de los patrones de sus posibles usos teóricos. Agrónoma no implementa escalado horizontal dinámico, balanceo entre réplicas, replicación de bases de datos ni sharding. Estas estrategias se presentan como posibles evoluciones si la carga o los requisitos de disponibilidad las justifican.
 
 ## API Gateway
 
-El servicio `api` constituye el único punto de entrada utilizado por el frontend.
+El servicio `api` constituye el punto de entrada utilizado por el frontend React. El Gateway enruta las solicitudes hacia Auth, Campo, Silos, Mercado y Alertas.
 
-El Gateway centraliza responsabilidades transversales como:
+Centraliza responsabilidades transversales como:
 
-- autenticación;
-- autorización inicial;
+- validación de tokens con Auth;
+- control inicial de acceso y restricciones de primer ingreso;
 - CORS;
 - rate limiting;
-- enrutamiento;
-- resolución del contexto del usuario (cuenta, rol y establecimiento);
-- propagación de identidad y contexto;
-- identificación de solicitudes;
-- control de fallos mediante circuit breaker.
+- enrutamiento hacia los servicios;
+- resolución del contexto de cuenta y estancia mediante Campo para las rutas de Silos, Mercado y Alertas;
+- propagación de identidad y contexto mediante cabeceras internas construidas por el propio Gateway;
+- generación y propagación de `X-Request-Id`;
+- bloqueo del acceso público a rutas `/interno/*`;
+- timeouts, reintentos controlados y circuit breakers;
+- fachadas para el resumen y el feed SSE de Alertas.
 
-El frontend utiliza una única URL base y no necesita conocer las direcciones individuales de los distintos servicios.
+El frontend utiliza una única URL base y no necesita conocer las direcciones individuales de los servicios. Las reglas propias de cada dominio permanecen en los servicios correspondientes.
+
+El Gateway no tiene base de datos propia, no guarda usuarios, cuentas ni tokens y no contiene las reglas de negocio de Campo, Silos o Mercado. Mantiene estado efímero en la caché configurada, como la validación temporal de tokens, circuit breakers y contadores de rate limit.
 
 ## Patrón Proxy
 
-El Gateway actúa como Proxy cuando recibe una solicitud y la reenvía al servicio correspondiente manteniendo el contrato de la operación.
+El Gateway actúa como Proxy cuando recibe una solicitud y la reenvía al servicio responsable.
 
 El flujo general es:
 
-Frontend → API Gateway → Servicio
+**Frontend React → API Gateway → Servicio**
 
-El Proxy permite interponer controles antes de alcanzar el destino final.
+Antes de realizar el reenvío, el Gateway puede:
 
-Por ejemplo, antes de reenviar una operación protegida, el Gateway valida el token, resuelve el contexto del usuario y construye las cabeceras internas de identidad y contexto. Además, impide la exposición pública de las rutas `/interno/*`.
+- validar la identidad con Auth;
+- aplicar restricciones de acceso;
+- resolver el contexto del usuario cuando corresponde;
+- construir las cabeceras internas necesarias;
+- aplicar rate limiting;
+- comprobar el estado del circuit breaker;
+- aplicar los límites de tiempo configurados.
 
-Esta estrategia mantiene los servicios internos fuera del acceso directo utilizado normalmente por el frontend.
+El Gateway descarta las cabeceras `X-*` enviadas por el cliente y construye las que transmite a los servicios a partir de la información validada. También evita que el proxy público permita acceder a las rutas `/interno/*`.
+
+El Gateway actúa como intermediario, pero no reemplaza al servicio de dominio. Silos continúa siendo responsable del stock; Campo, de la estructura productiva; Mercado, de la lógica comercial; Alertas, del procesamiento de alertas. Auth mantiene la identidad y los tokens.
+
+No todas las llamadas internas pasan por el Gateway. Los servicios también se comunican directamente cuando sus flujos lo requieren, por ejemplo Auth con Campo, Mercado con Silos y Campo con Auth o Alertas.
 
 ## Patrón Fachada
 
-Agrónoma utiliza el patrón Fachada mediante:
+Agrónoma utiliza el Gateway como Fachada mediante `GET /v1/resumen`.
 
-`GET /v1/resumen`
-
-El objetivo es proporcionar al frontend una operación de mayor nivel que represente información procedente de distintos dominios del sistema.
-
-En lugar de obligar al cliente a conocer y coordinar múltiples servicios, la fachada concentra esa coordinación detrás de una única operación.
-
-El patrón simplifica el contrato utilizado por el frontend y mantiene la distribución interna del backend fuera de la lógica de presentación.
-
-## Patrón Adaptador
-
-Agrónoma necesita integrar proveedores externos con contratos que no forman parte del dominio interno.
-
-Para impedir que la lógica de negocio dependa directamente del formato específico de cada proveedor, se utiliza el patrón Adaptador.
-
-Este patrón aparece principalmente en las integraciones de clima y mercado.
-
-### Clima
-
-El servicio `campo` encapsula la integración con Open-Meteo.
-
-El resto de la lógica de campo consume una representación propia y no necesita conocer los detalles particulares del proveedor.
-
-### Mercado
-
-El servicio `mercado` encapsula los proveedores externos utilizados para obtener información económica.
-
-Actualmente se integran:
-
-- granos.ar para precios de granos;
-- DolarAPI para tipo de cambio.
-
-El objetivo del adaptador es permitir sustituir o modificar una integración externa sin trasladar ese cambio a toda la lógica del dominio.
-
-## Circuit Breaker
-
-El API Gateway implementa un Circuit Breaker por servicio.
-
-Su objetivo es impedir que el sistema continúe realizando solicitudes contra un servicio que está fallando repetidamente.
-
-El circuito contempla tres estados:
-
-### Cerrado
-
-Las solicitudes se procesan normalmente.
-
-Los fallos consecutivos se contabilizan.
-
-### Abierto
-
-Al alcanzarse el umbral configurado, el circuito se abre.
-
-Mientras permanece abierto, las nuevas solicitudes fallan rápidamente sin esperar nuevamente al servicio afectado.
-
-### Semiabierto
-
-Después del período configurado se permite una solicitud de prueba.
-
-Si la operación funciona, el circuito vuelve al estado cerrado.
-
-Si vuelve a fallar, regresa al estado abierto.
-
-Este patrón reduce la propagación de fallos y evita acumular tiempos de espera innecesarios cuando un servicio se encuentra temporalmente fuera de disponibilidad.
-
-## Observador distribuido
-
-La comunicación mediante eventos permite aplicar una variante distribuida del patrón Observador.
-
-Los servicios productores publican hechos ocurridos sin necesitar conocer directamente a los consumidores.
+Esta operación ofrece una única interfaz para obtener información de distintos dominios. El Gateway consulta Campo, Silos y Alertas en paralelo y agrupa los resultados.
 
 Conceptualmente:
 
-Productor → evento → consumidor
+```text
+                 +--> Campo
+Frontend --> API +--> Silos
+                 +--> Alertas
+                      |
+                      v
+             respuesta agrupada
+```
 
-El servicio `alertas` consume los eventos que necesita para evaluar reglas y generar alertas.
+El frontend no necesita coordinar individualmente esas tres solicitudes.
 
-El productor no necesita contener la lógica del consumidor ni realizar una llamada específica para cada reacción posible.
+La respuesta incluye los bloques disponibles y señala los que no pudieron obtenerse mediante `parcial` y `omisiones`. Si una dependencia falla o devuelve una respuesta inválida, el bloque correspondiente puede quedar en `null`; el Gateway no inventa información para completar el resumen. La operación responde `200` con el resultado parcial, salvo que falle la resolución del contexto.
 
-Esta separación disminuye el acoplamiento y permite incorporar nuevos consumidores sin modificar necesariamente al productor del evento.
+El resumen no consulta Mercado. Además, el Gateway ofrece una fachada para el feed SSE de Alertas, que transmite el flujo del servicio hacia el cliente.
+
+El mismo Gateway puede actuar como Proxy en las solicitudes que simplemente reenvía y como Fachada en aquellas que coordinan varios componentes.
+
+## Patrón Adaptador
+
+El patrón Adaptador permite integrar componentes externos cuyos contratos o formatos no coinciden directamente con los utilizados por el sistema. En Agrónoma se identifican adaptaciones concretas en integraciones de proveedores, especialmente en Mercado.
+
+### Clima en Campo
+
+Campo encapsula la comunicación con Open-Meteo. El servicio consulta al proveedor con un timeout y utiliza su propia representación de los datos para responder a la aplicación. El resto del sistema consume la API de Campo y no necesita invocar directamente a Open-Meteo.
+
+Campo mantiene una caché de 30 minutos con clave por coordenadas y conserva historial en `registros_clima`. Si el proveedor no está disponible, puede utilizar el último dato guardado e indicar `desactualizada: true`; si no existe un dato anterior, responde `503 clima_no_disponible`.
+
+Esta encapsulación cumple una función de adaptación de la integración, aunque no debe afirmarse que toda la comunicación entre servicios utiliza un patrón Adapter formal.
+
+### Mercado
+
+Mercado concentra la integración con proveedores externos de información económica, entre ellos granos.ar y DolarAPI. Los adaptadores de proveedores aíslan los detalles de consulta y transformación de esos datos respecto de las reglas comerciales internas.
+
+Mercado mantiene los datos globales de cotizaciones, divisas e insumos en su propia base. Las lecturas responden normalmente con lo almacenado y la actualización se realiza de forma diferida, después de responder; en un arranque sin datos guardados, determinadas consultas `GET` pueden esperar al proveedor.
+
+La actualización diferida utiliza un candado y un período de enfriamiento. Si el proveedor falla, Mercado conserva y puede servir el último dato disponible, indicando su estado de desactualización. También existe actualización mediante cron HTTP externo.
+
+Mercado consulta el catálogo de cultivos de Campo mediante una API REST. Mantiene una caché temporal de diez minutos y una última copia válida, con refresco posterior a la respuesta y candado. Esto evita que cada operación dependa necesariamente de una consulta nueva al catálogo, aunque si no hay copia válida y Campo no responde, las operaciones que necesitan el catálogo pueden fallar.
+
+## Circuit Breaker
+
+El Circuit Breaker evita insistir continuamente sobre una dependencia que está fallando. Puede abrir el circuito durante un período y permitir luego una llamada de prueba.
+
+En Agrónoma este mecanismo está implementado en el Gateway y en integraciones concretas de Mercado. No es un mecanismo único y global para todas las comunicaciones entre servicios.
+
+### Cerrado
+
+Las solicitudes se procesan normalmente y los fallos relevantes se contabilizan.
+
+### Abierto
+
+Después de alcanzar el umbral configurado, las nuevas solicitudes hacia la dependencia afectada fallan rápidamente sin volver a esperar el timeout completo.
+
+### Semiabierto
+
+Una vez transcurrido el período configurado, se permite una solicitud de prueba.
+
+Si la operación funciona, el circuito vuelve al estado cerrado. Si vuelve a fallar, permanece abierto.
+
+En el Gateway, la configuración por defecto abre el circuito tras cinco fallos consecutivos y lo mantiene abierto durante 30 segundos antes de permitir la llamada de prueba. Existe un circuito por servicio y otro para las rutas públicas de Auth. El estado se conserva en la caché local configurada.
+
+La clasificación de respuestas es relevante: las excepciones, los timeouts, los fallos de conexión y los 5xx sin `codigo` cuentan como fallos. Los errores 5xx que incluyen un `codigo` no vacío se propagan, pero no incrementan ni limpian el contador.
+
+Mercado mantiene circuit breakers específicos en sus integraciones con Campo, Silos, RabbitMQ, Alertas y proveedores externos, con umbrales y períodos que dependen de cada integración. Por ejemplo, los circuitos de publicación hacia RabbitMQ y de respaldo hacia Alertas tienen sus propias condiciones.
+
+El Circuit Breaker contiene fallos, pero no repara el servicio remoto ni aumenta su capacidad. Según el flujo, la respuesta ante una dependencia afectada puede ser un error controlado, una respuesta parcial o un fallback basado en información válida previamente almacenada.
+
+## Observador distribuido
+
+Campo, Silos y Mercado pueden producir eventos que posteriormente procesa Alertas. Este mecanismo permite que los productores informen hechos ocurridos sin incorporar directamente las reglas internas de Alertas.
+
+El flujo general es:
+
+```text
+Campo -----\
+Silos ------+--> eventos --> Alertas
+Mercado ---/
+```
+
+Entre los eventos utilizados se encuentran:
+
+- `lectura.recibida`;
+- `silo.temperatura`;
+- `cotizacion.actualizada`;
+- `indice.venta`.
+
+Alertas recibe estos eventos y decide qué reglas y acciones corresponden. Por ejemplo, puede generar una alerta de humedad a partir de una lectura de Campo, una alerta de temperatura a partir de un evento de Silos o una alerta comercial a partir de eventos de Mercado.
+
+La separación reduce el acoplamiento entre el dominio que produce la información y el componente encargado de reaccionar ante ella. Los productores conocen el contrato del evento y el mecanismo de entrega, pero no las reglas internas de Alertas.
+
+### Transactional Outbox y transporte
+
+Los productores registran primero los eventos en su tabla local `eventos_salida`, dentro de la misma transacción que el cambio de negocio correspondiente. Esto vincula atómicamente el cambio local y el registro pendiente de publicación.
+
+Después intentan entregar el evento mediante RabbitMQ, utilizando el exchange `agrotech.eventos`. Si RabbitMQ falla, no enruta el mensaje o el circuito está abierto, se utiliza como respaldo un endpoint HTTP interno de Alertas. Los productores conservan el mismo `event_id` durante los reintentos y aplican backoff. Los intentos tienen un máximo configurado (ocho por defecto); los rechazos HTTP 400/422 se consideran definitivos. Los eventos que quedan en estado `fallido` requieren recuperación manual mediante los mecanismos internos disponibles.
+
+Alertas puede recibir eventos por RabbitMQ o por `POST /api/v1/interno/eventos`. Ambas vías convergen en su cola Laravel, almacenada en la tabla `jobs`, y en el job `ProcesarEvento`. Alertas valida el contrato, normaliza el evento, deduplica por `event_id`, controla el orden por entidad y aplica sus reglas.
+
+Es importante no confundir las dos colas llamadas `alertas.eventos`: una es la cola de RabbitMQ y otra es la cola interna de Laravel. La primera se lee mediante la API HTTP de gestión de RabbitMQ cuando está configurado ese transporte; la segunda persiste los jobs en la base de Alertas.
+
+Alertas utiliza `eventos_procesados.event_id` con restricción única y registra el avance del orden junto con los cambios de alerta en una transacción. Los eventos anteriores al último aplicado para su entidad se descartan como obsoletos.
+
+### Alcance real del patrón
+
+La implementación utiliza publicación de eventos y un consumidor que observa hechos de otros dominios. No debe interpretarse como un Observer clásico en memoria ni como una notificación instantánea garantizada.
+
+La entrega puede demorarse, agotar sus intentos o quedar en estado `fallido`. En RabbitMQ, el consumidor retira el mensaje antes de persistir el job en la cola Laravel; existe una ventana de pérdida entre ambos pasos si falla esa persistencia. Los fallos quedan registrados en `failed_jobs` de la conexión RabbitMQ, sin republicación automática.
+
+Además, el despliegue final no utiliza workers permanentes. El despacho de outbox y el drenado de Alertas dependen de solicitudes que disparan el proceso o de cron HTTP externo, según el servicio. Por eso la propagación es asíncrona y condicionada por los mecanismos de ejecución disponibles.
 
 ## Mensaje-comando
 
-Agrónoma también utiliza el concepto de mensaje-comando para representar operaciones que deben ser ejecutadas por un destinatario específico.
+Agrónoma diferencia entre informar un hecho y solicitar una acción concreta.
 
-El envío de correo asociado a una alerta se modela mediante `EnviarCorreoAlerta`.
+Un evento describe algo que ya ocurrió. Por ejemplo:
 
-A diferencia de un evento, que informa que ocurrió un hecho y puede interesar a diferentes consumidores, un comando expresa una acción concreta que debe ejecutarse.
-
-La separación permite mantener el envío del correo fuera del camino principal de la solicitud que originó la alerta.
-
-## Diferencia entre evento y comando
-
-Un evento describe algo que ya ocurrió.
-
-Ejemplos:
-
-- una lectura fue recibida;
+- se recibió una lectura;
 - cambió la temperatura de un silo;
-- se actualizó una cotización.
+- se actualizó una cotización;
+- se calculó un índice de venta.
 
-Un comando solicita ejecutar una acción.
+El envío de un correo asociado a una alerta representa, en cambio, una acción concreta que debe ejecutarse. Esta separación permite mantener la lógica de notificación fuera del productor que originó el evento.
 
-Por ejemplo:
+Dentro de Alertas, los jobs de la cola interna de Laravel, como `ProcesarEvento` y `EnviarCorreoAlerta`, representan trabajos concretos que el servicio debe ejecutar. Tienen reintentos y registro de fallos en `failed_jobs`.
 
-`EnviarCorreoAlerta`
+El uso de jobs no significa que Agrónoma disponga de un sistema de workers permanentes en producción. El procesamiento de la cola de Alertas se realiza mediante pasadas acotadas disparadas tras la recepción HTTP, por el Scheduler disponible en el servicio o mediante el endpoint interno de procesamiento. En el despliegue final en cPanel, la ejecución periódica se apoya en cron HTTP externo y no en un worker residente.
 
-Esta diferencia permite diseñar los mensajes según la intención real de la comunicación.
+## Eventos y comandos
+
+La diferencia principal está en la intención:
+
+| Tipo | Intención | Ejemplo |
+| --- | --- | --- |
+| Evento | Informa un hecho ocurrido | `lectura.recibida` |
+| Comando | Solicita ejecutar una acción | Procesar un evento o enviar el correo de una alerta |
+
+Los productores de eventos no necesitan conocer todas las posibles reacciones. Un comando, en cambio, tiene una acción y un responsable más concretos.
+
+En Agrónoma, los eventos se utilizan para comunicar cambios entre dominios y los jobs de Laravel representan tareas concretas que Alertas debe ejecutar. No todos los eventos se traducen necesariamente en una alerta ni todos los trabajos son comandos distribuidos entre microservicios.
 
 ## Desacoplamiento
 
-Los patrones utilizados buscan impedir que un componente necesite conocer detalles internos de otro.
+Los patrones utilizados buscan reducir cuánto necesita conocer un componente sobre la implementación de otro.
 
-El frontend conoce el Gateway, no las implementaciones internas de cada servicio.
+- El frontend conoce el Gateway, pero no necesita conocer las URLs internas individuales de los servicios.
+- Auth administra identidades y tokens; Campo administra cuentas, planes, estancias, lotes y dispositivos.
+- Los servicios de dominio utilizan APIs REST cuando necesitan información de otro dominio y no consultan directamente sus tablas.
+- Los productores conocen el contrato de los eventos, pero no las reglas internas de Alertas.
+- Las integraciones externas permanecen encapsuladas dentro del servicio que las consume.
+- Cada servicio mantiene su propia base de datos y utiliza identificadores lógicos para referirse a entidades de otros servicios, sin claves foráneas entre esas bases.
 
-Los servicios productores de eventos conocen el contrato del evento, pero no la implementación de `alertas`.
-
-La lógica de negocio conoce la interfaz de las integraciones externas, pero no debería depender directamente de los detalles particulares de cada proveedor.
-
-Esta separación permite modificar componentes manteniendo estables sus contratos externos.
+Esta separación permite modificar implementaciones manteniendo estables los contratos utilizados por otros componentes. No elimina las dependencias: por ejemplo, Mercado necesita consultar Silos para calcular un índice de venta y necesita el catálogo de Campo en determinados flujos.
 
 ## Escalabilidad
 
-La arquitectura distribuida permite analizar la escalabilidad de los servicios individualmente.
+La división por servicios permite analizar la capacidad de cada dominio de forma independiente. No todos los componentes tienen el mismo perfil de carga o crecimiento.
 
-No todos los componentes necesitan crecer al mismo ritmo.
+### Campo
 
-Por ejemplo, el volumen de lecturas generadas por sensores puede crecer considerablemente más rápido que la cantidad de usuarios o reglas de alerta.
+Las lecturas de sensores representan uno de los conjuntos de datos con mayor potencial de crecimiento, ya que los dispositivos pueden generar registros continuamente. Campo también conserva historial de clima y registros de lluvia.
 
-Esto permite identificar los componentes con mayor probabilidad de convertirse en puntos de presión antes de escalar toda la plataforma por igual.
+### Alertas
+
+Su carga depende de los eventos recibidos, las reglas evaluadas, las alertas generadas, las notificaciones y los trabajos de su cola interna, almacenada en su propia base.
+
+### Silos
+
+Su carga depende de las operaciones de stock, movimientos, mediciones y consultas de los silos. Las operaciones que modifican un mismo silo utilizan transacciones y bloqueos de fila para coordinar concurrencia.
+
+### Mercado
+
+Su carga depende de consultas económicas, cálculos del índice de venta, historial e integraciones con proveedores externos. Las cotizaciones y divisas son datos globales, mientras que los supuestos y resultados del índice son privados por cuenta.
+
+### Auth
+
+Su actividad se relaciona principalmente con usuarios, autenticaciones, tokens, recuperación de contraseña y validaciones solicitadas por el Gateway y otros servicios.
+
+Esta separación permite identificar qué componente presenta problemas de capacidad antes de intentar escalar toda la plataforma. Sin embargo, la separación lógica en servicios no implica que la infraestructura actual pueda aumentar automáticamente la cantidad de instancias.
+
+## Escalado vertical
+
+Una primera posibilidad de crecimiento consiste en aumentar los recursos disponibles para una instancia existente.
+
+Esto puede incluir más CPU, memoria o capacidad del entorno de alojamiento. Es una alternativa que no requiere distribuir la carga entre varias instancias, pero mantiene el mismo componente como punto individual de ejecución y posee límites físicos y económicos.
+
+En Agrónoma, el despliegue final se realiza en cPanel. El escalado vertical dependería de los recursos que permita el plan de alojamiento o de una migración a un entorno con mayor capacidad. No debe confundirse con una capacidad automática ya implementada por la aplicación.
 
 ## Escalado horizontal
 
-El escalado horizontal consiste en disponer de múltiples instancias de un mismo servicio y distribuir las solicitudes entre ellas.
+El escalado horizontal consiste en disponer de varias instancias equivalentes de un servicio y distribuir el tráfico entre ellas.
 
-La infraestructura productiva actual de Agrónoma se encuentra desplegada sobre cPanel compartido y no implementa escalado horizontal dinámico.
+La infraestructura productiva actual de Agrónoma no implementa escalado horizontal dinámico. El despliegue está adaptado al hosting disponible mediante cPanel y no existe actualmente un conjunto de réplicas de cada microservicio administrado automáticamente.
 
-Por esta razón, el escalado horizontal debe considerarse una capacidad a evaluar y comprobar fuera del entorno productivo actual antes de incorporarlo a una futura infraestructura.
+Por tanto, la utilización de microservicios no implica por sí misma que Agrónoma escale horizontalmente. La separación por dominios permite que esa estrategia pueda evaluarse de forma independiente para cada componente si en el futuro existe una necesidad real y una infraestructura apropiada.
 
-## Pruebas de escalabilidad
+## Estado y múltiples instancias
 
-La documentación técnica contempla un laboratorio separado para comparar el comportamiento de una instancia frente a varias instancias.
+Agregar réplicas no consiste únicamente en copiar una aplicación. Antes de desplegar varias instancias sería necesario revisar los estados que actualmente utilizan componentes como:
 
-Este tipo de prueba permite analizar cómo cambia el comportamiento del sistema al aumentar la cantidad de instancias disponibles y distribuir las solicitudes.
+- caché;
+- rate limiting;
+- circuit breakers;
+- locks;
+- colas;
+- procesamiento de trabajos;
+- tareas periódicas.
 
-El laboratorio se mantiene separado del despliegue productivo debido a las restricciones del hosting utilizado actualmente.
+En el despliegue actual, varias de estas funciones utilizan caché de archivos local al servidor. Por ejemplo, el Gateway mantiene allí la caché temporal de validación de tokens, los circuit breakers y los contadores de rate limit. Mercado utiliza caché y candados para coordinar actualizaciones; Campo mantiene caché de clima y del estado del lote. Alertas utiliza su propia base para la cola Laravel y los registros de procesamiento.
 
-## Sharding
+Ese estado local no debe suponerse compartido entre futuras réplicas. Para escalar horizontalmente sería necesario definir qué estado debe centralizarse o coordinarse y cómo se evitarían ejecuciones duplicadas.
 
-Una posible evolución del sistema es particionar las lecturas de sensores.
+El diseño utiliza tokens Bearer en lugar de mantener una sesión de usuario exclusivamente en la memoria del Gateway, pero esto no resuelve por sí solo la distribución de cachés, locks, colas ni tareas periódicas.
 
-La tabla `lecturas_sensores` representa uno de los conjuntos de datos con mayor potencial de crecimiento porque recibe registros producidos continuamente por dispositivos.
+## Balanceo de carga
 
-Una futura estrategia podría distribuir estas lecturas entre distintos fragmentos de almacenamiento.
+Agrónoma no utiliza actualmente un balanceador propio para distribuir solicitudes entre varias instancias de un mismo microservicio.
 
-El sharding no forma parte de la implementación productiva actual y se documenta como una alternativa de evolución ante un crecimiento considerable del volumen de telemetría.
+Si en una futura infraestructura se desplegaran múltiples réplicas, sería necesario incorporar un mecanismo capaz de repartir el tráfico y evitar dirigir nuevas solicitudes hacia instancias no disponibles.
+
+El balanceo deberá incorporarse junto con una estrategia coherente para el estado compartido, las tareas periódicas, las colas y los bloqueos. No es una solución aislada ni una característica que se derive automáticamente de tener un API Gateway.
 
 ## Escalabilidad de bases de datos
 
-Actualmente cada servicio utiliza una única base MySQL y no existen réplicas.
+Actualmente cada servicio mantiene su propia base de datos MySQL o MariaDB según su configuración documentada. Las bases son independientes y no existen réplicas productivas documentadas para ellas.
 
-Esto significa que separar el sistema en microservicios no proporciona automáticamente alta disponibilidad ni escalabilidad horizontal de la persistencia.
+Separar el backend en microservicios no hace automáticamente escalable la persistencia. Si aumenta considerablemente el volumen, será necesario analizar por servicio:
 
-Una evolución futura deberá analizar por separado:
+- cantidad de lecturas y escrituras;
+- crecimiento de tablas;
+- índices;
+- conexiones;
+- consultas frecuentes;
+- almacenamiento;
+- copias de seguridad;
+- posibles necesidades de replicación o particionamiento.
 
-- replicación;
-- particionamiento;
-- almacenamiento de telemetría;
-- crecimiento de índices;
-- estrategia de copias de seguridad.
+La estrategia adecuada depende del cuello de botella que se identifique. La separación de bases permite analizar y evolucionar la persistencia de cada dominio sin convertirla en una única base compartida.
 
-La solución deberá seleccionarse según el problema real de carga y no únicamente por utilizar una arquitectura distribuida.
+## Sharding
 
-## Escalabilidad del procesamiento asíncrono
+Agrónoma no utiliza sharding actualmente.
 
-Los procesos asíncronos permiten separar determinadas cargas del camino principal de las solicitudes.
+La tabla de lecturas de sensores de Campo representa uno de los conjuntos de información con mayor potencial de crecimiento debido a la generación continua de telemetría. Si ese volumen creciera hasta convertirse en un problema real, podría evaluarse una estrategia de particionamiento o distribución de datos.
 
-Los eventos asociados a alertas y los trabajos relacionados con notificaciones pueden procesarse independientemente de la operación que los originó.
+La decisión de cómo dividir los datos debería basarse en las consultas y patrones de escritura observados, así como en las capacidades del motor y de la infraestructura elegida.
 
-La infraestructura actual está condicionada por las restricciones del hosting y no utiliza workers permanentes.
+El sharding se considera una posibilidad de evolución y no una característica de la infraestructura productiva actual.
 
-Una infraestructura futura con procesos persistentes permitiría aumentar independientemente la capacidad de los consumidores según el volumen de mensajes.
+## Sharding y replicación
 
-## Escalabilidad de integraciones externas
+El particionamiento y la replicación solucionan problemas diferentes.
 
-Las APIs externas también pueden convertirse en límites del sistema.
+El sharding divide un conjunto de información entre distintos fragmentos. La replicación mantiene copias del mismo estado, por ejemplo para disponibilidad o distribución de lecturas.
 
-Realizar una llamada externa en cada solicitud aumentaría:
+Agrónoma no utiliza actualmente ninguna de estas estrategias en sus bases de datos de negocio. Una evolución futura deberá decidir cuál de ellas resulta necesaria según se busque aumentar capacidad, disponibilidad o ambas.
+
+La existencia de bases independientes por servicio no constituye replicación ni sharding: responde a la separación de responsabilidades y propiedad de los datos.
+
+## Procesamiento asíncrono
+
+Los eventos y trabajos permiten separar determinadas tareas del camino principal de una solicitud. En Agrónoma, los productores registran eventos en una outbox dentro de la transacción local y realizan su entrega después de responder o mediante los endpoints de despacho. Alertas procesa los eventos recibidos mediante una cola interna de Laravel (`database`) y separa también el envío de correo.
+
+El transporte de eventos utiliza RabbitMQ con respaldo HTTP directo a Alertas. La outbox conserva el evento pendiente cuando no se logra entregar y aplica reintentos con backoff. Los eventos que agotan sus intentos o son rechazados definitivamente pueden quedar `fallido` y requieren recuperación manual en los servicios que ofrecen esa operación.
+
+Sin embargo, desacoplar una tarea no significa disponer de capacidad ilimitada ni garantiza ejecución inmediata. El despliegue final en cPanel no utiliza workers permanentes. Campo, Silos y Mercado despachan sus outbox mediante llamadas disparadas por el flujo o por cron HTTP externo. Alertas realiza pasadas acotadas de drenado y su ejecución periódica depende del mecanismo configurado para el entorno.
+
+Una infraestructura futura con procesos persistentes permitiría evaluar el aumento independiente de consumidores según la cantidad de trabajo pendiente. Esa posibilidad no describe el despliegue actual.
+
+## Integraciones externas
+
+Los proveedores externos también pueden limitar la capacidad del sistema. Las llamadas externas incorporan:
 
 - latencia;
-- consumo de cuotas;
 - dependencia de disponibilidad;
-- probabilidad de propagación de fallos.
+- posibles límites o cuotas;
+- riesgo de propagar fallos;
+- cambios en formatos o contratos.
 
-Agrónoma reduce estas dependencias utilizando estrategias como actualización controlada y reutilización temporal de información cuando corresponde.
+Agrónoma reduce parte de esta dependencia encapsulando las integraciones en los servicios que las necesitan, aplicando timeouts, circuit breakers, validación y almacenamiento de datos anteriores cuando corresponde.
 
-Los circuit breakers y fallbacks complementan esta estrategia cuando una integración externa deja de responder.
+Campo conserva datos meteorológicos y Mercado conserva cotizaciones y divisas. Mercado también utiliza caché del catálogo de Campo. Estos mecanismos permiten responder con información previamente obtenida cuando la dependencia falla, siempre que exista una copia válida y que el flujo permita utilizarla.
+
+Aumentar la cantidad de instancias de un servicio propio no elimina las restricciones impuestas por una API externa.
+
+## Observabilidad
+
+Antes de intentar aumentar capacidad es necesario identificar qué componente constituye realmente el cuello de botella.
+
+Agrónoma dispone de mecanismos básicos de diagnóstico:
+
+- logs de aplicación;
+- `X-Request-Id`;
+- health checks;
+- códigos de error controlados;
+- información de trabajos fallidos (`failed_jobs`);
+- estado de eventos pendientes o fallidos en `eventos_salida`;
+- endpoint de diagnóstico del Gateway, habilitable para administradores.
+
+El Gateway genera un `X-Request-Id` nuevo por solicitud, lo registra y lo propaga a las llamadas internas correspondientes. Los servicios pueden adoptarlo cuando reciben una solicitud interna autenticada y con formato válido. Sin embargo, el identificador no se incorpora al contenido de los eventos ni viaja por RabbitMQ, por lo que la correlación se interrumpe al pasar al transporte asíncrono.
+
+La infraestructura actual no dispone de una plataforma centralizada completa de métricas y trazas distribuidas. La observabilidad puede ampliarse en una futura evolución para analizar de forma conjunta:
+
+- latencia;
+- tráfico;
+- errores;
+- saturación de recursos;
+- profundidad y antigüedad de las colas;
+- tiempos de entrega y procesamiento de eventos.
+
+Los health checks de los servicios tampoco comprueban todas las dependencias externas. Por ejemplo, las comprobaciones de readiness de los servicios de dominio verifican principalmente su propia base de datos; no equivalen a una prueba integral de todo el sistema.
+
+## Pruebas de carga
+
+La escalabilidad debe validarse mediante mediciones. Una prueba de carga debería utilizar un escenario reproducible y observar, entre otros valores:
+
+- percentiles de latencia;
+- throughput;
+- tasa de error;
+- utilización de los recursos que puedan estar limitando la capacidad;
+- comportamiento de las colas y del procesamiento asíncrono.
+
+No se dispone en las fichas técnicas finales de resultados verificados que permitan afirmar una mejora cuantitativa concreta mediante escalado horizontal. Por este motivo, no se afirma que la escalabilidad horizontal haya sido demostrada mediante mediciones.
+
+Las pruebas de carga son una práctica de validación posible, no una funcionalidad de runtime de Agrónoma.
 
 ## CI/CD
 
-La evolución del sistema requiere que despliegues y modificaciones puedan verificarse de manera repetible.
+La integración y entrega continuas (CI/CD) permiten automatizar verificaciones y despliegues, algo especialmente útil en una solución compuesta por varios servicios.
 
-La documentación técnica contempla GitHub Actions como mecanismo de integración y despliegue continuo.
+Sin embargo, las fichas técnicas finales utilizadas como fuente de verdad para este módulo no documentan un pipeline de CI/CD operativo ni permiten confirmar un flujo concreto de GitHub Actions. Por lo tanto, no corresponde afirmar que Agrónoma tenga actualmente automatizadas sus pruebas o despliegues mediante esa herramienta.
 
-La automatización permite ejecutar verificaciones de manera consistente antes de incorporar cambios y disminuye la dependencia de procedimientos manuales susceptibles de error.
+La automatización de verificaciones y despliegues puede considerarse una mejora futura. Cualquier descripción de pipelines deberá ajustarse a los workflows que estén efectivamente presentes y utilizados en el repositorio.
 
-## Monitoreo
+## Resiliencia
 
-La escalabilidad debe acompañarse de observabilidad.
+Agrónoma incorpora mecanismos orientados a contener fallos y permitir recuperaciones controladas, entre ellos:
 
-Agrónoma dispone de:
-
-- logs de aplicación;
-- identificadores `X-Request-Id`;
+- timeouts;
+- reintentos acotados para operaciones seleccionadas;
+- circuit breakers;
+- fallbacks basados en información anterior válida;
 - health checks;
-- códigos de error controlados.
+- idempotencia;
+- transacciones y bloqueos en operaciones concretas;
+- compensaciones entre servicios;
+- Transactional Outbox;
+- RabbitMQ con respaldo HTTP;
+- deduplicación y control de orden de eventos;
+- registro de trabajos y eventos fallidos.
 
-Estos mecanismos proporcionan evidencia para detectar fallos y localizar el componente responsable de una operación.
-
-El monitoreo es especialmente importante en una arquitectura distribuida, ya que una solicitud puede depender de varios componentes antes de completarse.
+Estos mecanismos permiten tratar determinados fallos de forma controlada, pero no garantizan disponibilidad permanente ni entrega de eventos exactamente una vez. Actualmente no se documenta una campaña completa de pruebas de chaos engineering o inyección sistemática de fallos, por lo que ese tipo de validación queda como una posible evolución del proyecto.
 
 ## Limitaciones actuales
 
-La arquitectura actual mantiene algunas restricciones conocidas:
+La infraestructura mantiene algunas restricciones conocidas:
 
-- un único API Gateway;
-- una única instancia productiva de cada servicio;
-- una base MySQL por servicio sin réplicas;
-- hosting compartido mediante cPanel;
-- ausencia de escalado dinámico en producción;
+- un único API Gateway como punto público de entrada;
+- despliegue en cPanel;
+- ausencia de escalado horizontal dinámico;
+- ausencia de balanceo propio entre réplicas de microservicios;
+- bases de datos independientes por servicio, sin replicación productiva documentada;
+- ausencia de sharding productivo;
+- cachés, contadores y parte del estado de resiliencia locales al servidor;
+- ausencia de workers permanentes;
+- despacho de outbox y drenado de Alertas dependientes de solicitudes y cron HTTP externo, según el servicio;
+- eventos que pueden quedar `fallido` y requieren recuperación manual;
+- una ventana de pérdida posible entre la lectura desde RabbitMQ y la persistencia del job en la cola Laravel de Alertas;
 - dependencia de proveedores externos;
-- procesamiento de colas adaptado a las restricciones del hosting.
+- observabilidad distribuida todavía básica;
+- `X-Request-Id` que no se propaga dentro de los eventos ni por RabbitMQ;
+- ausencia de resultados cuantitativos verificados que demuestren escalado horizontal;
+- CI/CD no confirmado por las fichas técnicas como pipeline operativo.
 
-Estas limitaciones permiten diferenciar las estrategias efectivamente implementadas de aquellas planteadas como evolución futura.
+Estas limitaciones permiten diferenciar las capacidades actualmente implementadas de las posibles evoluciones futuras de la infraestructura.

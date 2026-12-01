@@ -2,229 +2,926 @@
 
 ## Introducción
 
-Agrónoma utiliza componentes de middleware para permitir que el frontend y los distintos servicios del backend puedan comunicarse manteniendo responsabilidades separadas.
+Agrónoma utiliza distintas capas de middleware para comunicar el frontend, los servicios internos, las bases de datos y las integraciones externas, manteniendo separadas sus responsabilidades.
 
-El principal componente de intermediación es `api`, que implementa el patrón API Gateway y constituye el único punto de acceso del frontend hacia los servicios internos.
+La arquitectura utiliza React como frontend y un API Gateway como punto de entrada hacia cinco microservicios independientes:
 
-Además, el sistema utiliza mecanismos de acceso a datos, contratos HTTP, versionado de API, descubrimiento mediante configuración y health checks para facilitar la interoperabilidad entre sus componentes.
+- Auth: identidad y autenticación.
+- Campo: cuentas, establecimientos, lotes, sensores, lecturas y clima.
+- Silos: almacenamiento, stock y mediciones.
+- Mercado: información económica y decisiones comerciales.
+- Alertas: procesamiento de eventos, generación de alertas y notificaciones.
+
+El sistema utiliza diferentes mecanismos de intermediación y comunicación según las necesidades de cada componente:
+
+- API Gateway para enrutar y proteger las solicitudes.
+- REST y JSON para interoperabilidad.
+- Laravel/Eloquent/PDO para el acceso a datos.
+- APIs internas para la coordinación entre servicios.
+- Variables de entorno y DNS para localizar servicios.
+- RabbitMQ y HTTP para la entrega de eventos.
+- Transactional Outbox para registrar eventos junto con las operaciones de negocio.
+- Middleware de autenticación, autorización de entrada, contexto y seguridad.
+- OpenAPI mediante Scramble para documentar contratos.
+- Health checks para comprobar el estado de los componentes.
+
+Cada microservicio mantiene su propia persistencia y sus responsabilidades de negocio. El Gateway no reemplaza a los servicios ni contiene las reglas específicas de cada dominio.
 
 ## API Gateway como middleware
 
-El servicio `api` actúa como intermediario entre el frontend y los servicios internos:
+El servicio `api` se ubica entre el frontend y los servicios internos:
 
-- `auth`
-- `campo`
-- `silos`
-- `mercado`
-- `alertas`
+```text
+Frontend (React)
+       |
+       v
+  API Gateway
+       |
+       +--> Auth
+       +--> Campo
+       +--> Silos
+       +--> Mercado
+       +--> Alertas
+```
 
-Su objetivo es evitar que el cliente tenga que conocer directamente la ubicación y particularidades de cada servicio.
+El frontend utiliza una única interfaz de acceso y no necesita conocer directamente la ubicación ni las particularidades internas de cada servicio.
 
-El flujo general es:
+El Gateway centraliza responsabilidades transversales como:
 
-Frontend → API Gateway → Servicio correspondiente
-
-El Gateway concentra responsabilidades transversales que no deberían repetirse en cada interacción realizada por el frontend.
-
-Entre ellas se encuentran:
-
-- autenticación;
+- autenticación de solicitudes mediante Auth;
+- control del primer ingreso;
+- restricciones de acceso para dispositivos;
 - CORS;
 - rate limiting;
 - enrutamiento;
-- resolución del contexto del usuario;
-- propagación de identidad y contexto;
-- identificación de solicitudes;
-- tratamiento de fallos mediante circuit breaker.
+- resolución de contexto;
+- propagación de identidad;
+- generación de `X-Request-Id`;
+- protección de rutas internas;
+- timeouts;
+- reintentos controlados;
+- circuit breakers;
+- operaciones agregadas como `/v1/resumen`;
+- proxy del feed SSE de Alertas.
 
-De esta manera funciona como una capa de middleware entre el cliente y los servicios de negocio.
+Sin embargo, el Gateway no centraliza toda la autorización del sistema. Los servicios continúan siendo responsables de las reglas de acceso y de negocio correspondientes a sus dominios.
+
+Por ejemplo, el Gateway valida la identidad de un usuario y obtiene su contexto, pero Campo determina qué establecimientos y lotes pertenecen a ese usuario. Silos, Mercado y Alertas aplican después sus propias restricciones.
+
+El Gateway no tiene base de datos propia. Utiliza una caché local de archivos para almacenar temporalmente identidades de tokens, contadores de rate limiting y estados de circuit breakers.
+
+Esta información es efímera y puede perderse al reiniciar o limpiar la caché sin afectar la persistencia de los servicios.
+
+## Flujo de middleware del Gateway
+
+Las solicitudes atraviesan diferentes capas antes de llegar al servicio de destino.
+
+El flujo general es:
+
+```text
+Solicitud HTTP
+      |
+      v
+    CORS
+      |
+      v
+  Request ID
+      |
+      v
+¿Ruta pública?
+   /       \
+  Sí       No
+  |         |
+Rate limit  Autenticación
+público     |
+  |         v
+  |     Primer ingreso
+  |         |
+  |         v
+  |     Rate limit usuario
+  |         |
+  |         v
+  |     Validación de ruta
+  |         |
+  |         v
+  |     Permisos de sensor
+  |         |
+  |         v
+  |     Contexto en Campo
+  |         |
+  |         v
+  |     Circuit breaker
+  |         |
+  +---------+
+       |
+       v
+   Reenvío HTTP
+       |
+       v
+   Respuesta
+```
+
+No todos los pasos se ejecutan para todas las solicitudes.
+
+Las rutas públicas de autenticación no necesitan un Bearer y se reenvían a Auth después de aplicar el límite correspondiente.
+
+Las solicitudes autenticadas pasan por la validación de identidad y las restricciones de primer ingreso.
+
+La resolución de contexto en Campo se realiza únicamente cuando el servicio de destino lo necesita.
+
+Las solicitudes de salud y las operaciones preflight de CORS tienen tratamientos particulares.
 
 ## Enrutamiento
 
-Las operaciones públicas utilizan el prefijo `/v1`.
+Las operaciones públicas utilizan rutas bajo `/v1`.
 
-El Gateway determina qué servicio debe atender cada solicitud y la reenvía hacia el destino correspondiente.
-
-Por ejemplo, las operaciones asociadas a campo son dirigidas al servicio `campo`, mientras que las relacionadas con silos son enviadas al servicio `silos`.
-
-El frontend utiliza así una única URL base y no necesita almacenar las direcciones individuales de los microservicios.
-
-El Gateway no reenvía públicamente las rutas `/interno/*`, reservadas a la comunicación entre servicios: ante un intento responde como recurso inexistente (404).
-
-## Propagación de identidad
-
-Una vez validada una solicitud, el Gateway resuelve el contexto del usuario mediante campo y transmite identidad y contexto hacia los servicios internos mediante cabeceras controladas por el propio Gateway.
-
-Entre ellas se utilizan:
-
-- `X-Usuario-Id`
-- `X-Cuenta-Id`
-- `X-Usuario-Rol`
-- `X-Establecimiento-Id`, cuando corresponde (puede no existir para un administrador, que opera sobre su cuenta)
-- `X-Autenticable-Tipo`
-- `X-Autenticable-Id`
-- `X-Request-Id`
-
-Las cabeceras de identidad recibidas originalmente desde el cliente no se consideran confiables. El Gateway construye la información de identidad a partir del resultado del proceso de autenticación.
-
-El contexto proviene de `GET /interno/usuarios/{id}/contexto` en `campo`, que devuelve `usuario_id`, `cuenta_id`, rol y `establecimiento_id` (este último solo para empleados; `null` para administradores). El Gateway lo consulta en cada solicitud, sin caché, para que una baja o un traslado tengan efecto inmediato.
-
-Estas cabeceras son contexto interno resuelto por el backend: el usuario no puede elegir libremente su cuenta, rol ni establecimiento desde el frontend.
-
-Esto permite centralizar la autenticación externa sin trasladar esa responsabilidad completa a todos los servicios.
-
-## Identificación de solicitudes
-
-Cada solicitud recibe un `X-Request-Id`.
-
-Este identificador permite relacionar registros pertenecientes a una misma petición cuando la operación atraviesa diferentes componentes del sistema.
-
-Su utilización facilita el seguimiento de solicitudes dentro de una arquitectura distribuida.
-
-## CORS
-
-El Gateway centraliza la política CORS utilizada para la comunicación entre el frontend y el backend.
-
-Los orígenes permitidos se definen mediante configuración, evitando distribuir esta decisión por todos los clientes y servicios.
-
-También se gestionan desde el Gateway las respuestas de preflight necesarias para la comunicación desde el navegador.
-
-## Rate limiting
-
-El Gateway aplica límites de solicitudes para proteger el acceso al sistema.
-
-Los límites pueden diferenciar las operaciones públicas, como autenticación, de las solicitudes correspondientes a usuarios autenticados.
-
-Cuando se supera un límite, el sistema puede rechazar temporalmente las nuevas solicitudes antes de que lleguen a los servicios internos.
-
-Esto permite aplicar una política transversal desde un único componente.
-
-## Acceso a datos
-
-Los servicios Laravel utilizan Eloquent/PDO como capa de acceso a sus respectivas bases de datos.
-
-Este mecanismo funciona como intermediario entre el modelo de objetos utilizado por la aplicación y la representación relacional almacenada en MySQL.
-
-Cada servicio accede únicamente a su propia persistencia.
-
-La utilización de una capa de acceso a datos no elimina la separación de dominios: un servicio no utiliza Eloquent para consultar directamente las tablas pertenecientes a otro servicio.
-
-## Protocolo de interoperabilidad
-
-Agrónoma utiliza REST sobre HTTP y representa la información intercambiada mediante JSON.
-
-Este mecanismo se utiliza tanto para solicitudes del frontend hacia el Gateway como para aquellas comunicaciones síncronas internas que requieren una respuesta inmediata.
-
-REST y JSON proporcionan un contrato común entre componentes desarrollados y desplegados de forma independiente.
-
-## Versionado
-
-Las rutas públicas se encuentran versionadas mediante el prefijo:
-
-`/v1`
-
-El versionado permite evolucionar los contratos manteniendo explícita la versión de interfaz utilizada por los consumidores.
-
-Los cambios compatibles pueden ampliar una respuesta con información opcional, mientras que los cambios que modifiquen el significado de campos existentes requieren evaluar la compatibilidad del contrato.
-
-## Contratos
-
-En una arquitectura distribuida, la comunicación entre servicios constituye un contrato.
-
-Los contratos deben indicar qué operación está disponible, qué información recibe y qué respuesta produce.
-
-La documentación técnica de Agrónoma contempla contratos OpenAPI, generados mediante Scramble, para las APIs y contratos de eventos para la comunicación asíncrona. El Gateway expone además `GET /v1/estado` (restringido a administradores) y la fachada `GET /v1/resumen`. Los archivos OpenAPI son la fuente de verdad de rutas, métodos y parámetros, y permiten distinguir rutas públicas, autenticadas, administrativas e internas entre servicios.
-
-El objetivo es que productores y consumidores compartan una definición explícita de la información intercambiada, evitando depender únicamente del conocimiento interno de la implementación.
-
-## Descubrimiento de servicios
-
-Agrónoma no necesita un servidor especializado de descubrimiento como Consul o etcd.
-
-El Gateway conoce las direcciones de los servicios mediante configuración del lado servidor.
+El Gateway determina qué servicio debe atender cada solicitud y la reenvía al destino correspondiente.
 
 Conceptualmente:
 
-`SERVICIO_AUTH_URL`
+```text
+/v1/{servicio}/{ruta}
+        |
+        v
+servicio correspondiente
+```
 
-`SERVICIO_CAMPO_URL`
+Por ejemplo:
 
-`SERVICIO_SILOS_URL`
+- Las operaciones de identidad se dirigen a Auth.
+- Las operaciones productivas se dirigen a Campo.
+- Las operaciones de almacenamiento se dirigen a Silos.
+- Las operaciones económicas se dirigen a Mercado.
+- Las consultas y operaciones de alertas se dirigen a Alertas.
 
-`SERVICIO_MERCADO_URL`
+Los destinos se mantienen en una lista permitida de servicios y sus URL se obtienen mediante configuración del servidor.
 
-`SERVICIO_ALERTAS_URL`
+El frontend utiliza una única URL base y no conoce las direcciones internas de los microservicios.
 
-En producción, los servicios cuentan con subdominios estables.
+El Gateway también dispone de rutas propias, como `/v1/resumen` y `/v1/estado`, que no son simples reenvíos a un servicio.
 
-La combinación de DNS y variables de entorno funciona como mecanismo de localización dentro de la infraestructura actual.
+## APIs públicas e internas
 
-Esta solución resulta adecuada porque existe un Gateway central que conoce los destinos y la infraestructura no incorpora réplicas dinámicas que aparezcan y desaparezcan constantemente.
+Agrónoma diferencia entre los contratos disponibles para el frontend y las operaciones utilizadas exclusivamente para coordinación entre componentes.
+
+Las APIs públicas son accedidas mediante el Gateway.
+
+Las APIs internas se utilizan, entre otros casos, para:
+
+- validar identidad;
+- resolver contexto;
+- crear o compensar cuentas;
+- coordinar el registro de empleados;
+- validar establecimientos;
+- obtener información resumida de un silo;
+- emitir y revocar tokens de sensores;
+- desactivar usuarios;
+- recibir eventos mediante HTTP;
+- despachar eventos pendientes de la outbox;
+- ejecutar procesos de mantenimiento.
+
+Las llamadas internas utilizan un secreto compartido entre los servicios.
+
+El Gateway no permite utilizar su proxy público para acceder a rutas que contengan el segmento `interno`. Las solicitudes que intentan acceder a esas rutas se rechazan.
+
+El Gateway utiliza directamente sus propios clientes HTTP para comunicarse con los endpoints internos que necesita, como la validación de tokens de Auth y la resolución de contexto de Campo.
+
+Esta separación evita exponer al cliente operaciones destinadas exclusivamente a la colaboración entre servicios.
+
+Existe una limitación importante: el secreto compartido es el principal mecanismo de protección de las APIs internas. No se utilizan credenciales independientes para cada relación entre servicios.
+
+Por lo tanto, un componente que posee ese secreto puede autenticarse frente a las rutas internas que lo aceptan.
+
+## Propagación de identidad
+
+Las cabeceras de identidad recibidas desde el cliente no se consideran una fuente confiable para determinar cuenta, rol o establecimiento.
+
+El Gateway valida primero el Bearer mediante Auth y obtiene la identidad asociada.
+
+Después construye las cabeceras internas correspondientes utilizando los datos devueltos por Auth y, cuando corresponde, por Campo.
+
+Entre las cabeceras utilizadas se encuentran:
+
+- `X-Gateway-Secret`;
+- `X-Usuario-Id`;
+- `X-Cuenta-Id`;
+- `X-Usuario-Rol`;
+- `X-Establecimiento-Id`;
+- `X-Autenticable-Tipo`;
+- `X-Autenticable-Id`;
+- `X-Request-Id`.
+
+El Gateway descarta las cabeceras internas enviadas por el cliente y las reconstruye desde cero.
+
+La identidad de persona y la identidad de dispositivo tienen tratamientos diferentes.
+
+Para una persona, Auth devuelve el identificador del usuario y su rol de identidad.
+
+Para un dispositivo, Auth devuelve el identificador del dispositivo y sus permisos.
+
+Los permisos del token de dispositivo sí son evaluados por el Gateway. Actualmente, el permiso admitido es `lecturas:crear`, que permite realizar `POST /v1/campo/lecturas`.
+
+Los permisos ausentes o desconocidos producen un rechazo.
+
+El Bearer se reenvía únicamente a Auth. Los demás servicios reciben la identidad mediante cabeceras internas y no necesitan validar directamente el token del usuario.
+
+## Autenticación y caché de tokens
+
+Auth es responsable de emitir y validar los tokens.
+
+El Gateway consulta su endpoint interno de validación cuando necesita autenticar una solicitud.
+
+Para reducir las consultas repetidas, almacena temporalmente los resultados satisfactorios en caché.
+
+Existen dos tiempos diferentes:
+
+| Tipo de identidad | Duración de caché |
+|---|---:|
+| Persona | 60 segundos |
+| Dispositivo | 5 segundos |
+
+Las claves de caché se construyen utilizando el hash SHA-256 del token.
+
+El Gateway no conserva el token en claro como clave de caché.
+
+La identidad con primer ingreso pendiente no se almacena como una identidad autenticada normal.
+
+Cuando un usuario cierra sesión y Auth confirma correctamente el logout, el Gateway elimina el token correspondiente de su caché.
+
+La caché reduce las consultas a Auth, pero introduce una ventana limitada de revocación: un token revocado fuera de una operación de logout puede continuar siendo reconocido hasta que expire su entrada de caché.
+
+Por este motivo, la caché de autenticación es temporal y no constituye una fuente independiente de identidad.
+
+## Resolución de contexto
+
+Campo mantiene la información necesaria para establecer el contexto funcional de cada usuario.
+
+Es la autoridad sobre:
+
+- cuenta;
+- rol operativo;
+- establecimiento asignado;
+- relación entre usuarios y cuentas.
+
+El Gateway consulta el endpoint interno de contexto de Campo cuando una solicitud se dirige a Silos, Mercado o Alertas.
+
+También realiza esa consulta para construir el resumen agregado.
+
+El contexto no se almacena en una caché del Gateway.
+
+Campo devuelve información como:
+
+- usuario;
+- cuenta;
+- rol;
+- establecimiento, cuando corresponde.
+
+Un administrador puede no tener un establecimiento asociado, ya que opera sobre los recursos permitidos de su cuenta.
+
+Un empleado debe tener una asignación activa a una estancia para obtener el contexto correspondiente.
+
+Si Campo no puede resolver el contexto, la solicitud no continúa normalmente hacia el servicio de destino.
+
+Este mecanismo evita duplicar en el Gateway la lógica que determina la pertenencia de los usuarios a las cuentas y establecimientos.
+
+### Diferencia entre Campo y los demás servicios
+
+Campo tiene un comportamiento particular respecto de las cabeceras de contexto.
+
+Para sus rutas propias, Campo utiliza `X-Usuario-Id` y resuelve cuenta, rol y establecimiento directamente desde su propia base de datos.
+
+Ignora `X-Cuenta-Id`, `X-Usuario-Rol` y `X-Establecimiento-Id` recibidos.
+
+En cambio, Silos, Mercado y Alertas reciben el contexto resuelto por el Gateway mediante las cabeceras internas correspondientes.
+
+Esta diferencia refleja una decisión arquitectónica: Campo es el propietario de la información de contexto, mientras que los demás servicios reciben esa información para aplicar sus propias reglas.
+
+## Identificación de solicitudes
+
+Cada solicitud procesada por el Gateway recibe un `X-Request-Id` nuevo.
+
+El identificador se genera en el Gateway y no se adopta directamente el enviado por el cliente.
+
+El valor permite relacionar registros pertenecientes a una misma petición cuando la operación atraviesa varios componentes.
+
+El identificador se propaga en las llamadas internas y se devuelve en la respuesta al frontend.
+
+También se utiliza en los registros de diagnóstico y en los errores emitidos dentro del flujo SSE.
+
+Los servicios adoptan el identificador recibido únicamente cuando la solicitud incluye un `X-Gateway-Secret` válido y el valor cumple el formato permitido. Si no se cumplen esas condiciones, generan uno propio.
+
+Las llamadas internas pueden conservar el identificador para facilitar el seguimiento de una operación.
+
+Sin embargo, `X-Request-Id` no se incorpora al sobre de los eventos ni se envía a RabbitMQ.
+
+El identificador de solicitud y el identificador de evento tienen finalidades diferentes:
+
+- `X-Request-Id` relaciona una solicitud HTTP.
+- `event_id` identifica un evento de negocio durante sus intentos de entrega y procesamiento.
+
+## CORS
+
+El Gateway centraliza la política CORS utilizada entre el frontend y el backend.
+
+Los orígenes permitidos se mantienen mediante configuración y se comparan de forma exacta.
+
+El navegador puede realizar solicitudes preflight mediante `OPTIONS`, que reciben una respuesta `204`.
+
+La política define los métodos y cabeceras admitidos, entre ellos:
+
+- `GET`;
+- `POST`;
+- `PUT`;
+- `PATCH`;
+- `DELETE`;
+- `OPTIONS`;
+- `Authorization`;
+- `Content-Type`;
+- `Accept`;
+- `Last-Event-ID`.
+
+También expone al navegador cabeceras como `X-Request-Id` y `Retry-After`.
+
+CORS permite controlar qué orígenes pueden realizar solicitudes desde el navegador, pero no reemplaza la autenticación ni la autorización.
+
+Una solicitud que supera la política CORS todavía debe atravesar los controles de seguridad correspondientes.
+
+## Rate limiting
+
+El Gateway aplica límites de solicitudes antes de alcanzar los servicios internos.
+
+Las políticas distinguen diferentes grupos:
+
+| Grupo | Alcance |
+|---|---|
+| Público | Login, registro y contratación, por IP |
+| Usuario | Solicitudes autenticadas, por persona o dispositivo |
+| Autenticación fallida | Intentos de autenticación rechazados, por IP |
+
+Los límites habituales son:
+
+- 10 solicitudes por minuto para el grupo público;
+- 120 solicitudes por minuto para el grupo autenticado;
+- 30 solicitudes por minuto para intentos de autenticación fallidos.
+
+Los valores pueden modificarse mediante configuración.
+
+Cuando una solicitud supera el límite correspondiente, el Gateway responde `429 demasiadas_solicitudes` y proporciona `Retry-After`.
+
+Las rutas de salud y las solicitudes preflight no utilizan estos límites.
+
+Los contadores se almacenan en la caché configurada, que en el despliegue actual utiliza almacenamiento local de archivos.
+
+Por esta razón, los contadores no constituyen un mecanismo distribuido entre múltiples servidores independientes.
+
+Además, la configuración actual de proxies de confianza no está habilitada. Por lo tanto, la IP utilizada para determinados límites puede corresponder al proxy que realiza la llamada y no necesariamente a la IP original del cliente.
+
+## Acceso a datos
+
+Los servicios Laravel utilizan Eloquent/PDO para acceder a sus respectivas bases MySQL.
+
+Esta capa permite trabajar con la persistencia desde las abstracciones proporcionadas por el framework.
+
+Cada servicio accede únicamente a los datos pertenecientes a su dominio:
+
+- Auth utiliza su persistencia para usuarios y tokens.
+- Campo utiliza su persistencia para cuentas, establecimientos, lotes, sensores y lecturas.
+- Silos utiliza su persistencia para silos, movimientos y mediciones.
+- Mercado utiliza su persistencia para cotizaciones, supuestos y resultados comerciales.
+- Alertas utiliza su persistencia para reglas, alertas, eventos procesados y colas de trabajo.
+
+El Gateway no utiliza Eloquent ni tiene base de datos propia.
+
+Mantiene únicamente estado efímero en caché para autenticación, rate limiting y circuit breakers.
+
+Las relaciones entre servicios utilizan identificadores lógicos. No existen claves foráneas que relacionen directamente las tablas de bases pertenecientes a distintos microservicios.
+
+Un servicio no utiliza Eloquent para realizar JOIN directamente sobre las tablas de otro microservicio.
+
+Cuando necesita datos externos a su dominio utiliza el contrato correspondiente.
+
+Por ejemplo, Mercado solicita a Silos un resumen de almacenamiento mediante una API interna. No consulta directamente las tablas de Silos.
+
+De manera similar, Campo solicita a Auth la emisión o revocación de tokens de dispositivos en lugar de modificar sus tablas.
+
+## REST y JSON
+
+Agrónoma utiliza REST sobre HTTP para sus comunicaciones síncronas y JSON como representación principal de los datos intercambiados.
+
+Este mecanismo se utiliza tanto entre frontend y Gateway como en las APIs internas que necesitan una respuesta inmediata.
+
+Los contratos HTTP permiten que productor y consumidor compartan una interfaz sin depender de las clases PHP ni de la estructura interna de las tablas del otro componente.
+
+La comunicación REST permite mantener independientes los servicios y facilita la sustitución o modificación de sus implementaciones internas mientras se respeten los contratos.
+
+## Contratos
+
+Las comunicaciones entre componentes se consideran contratos explícitos.
+
+Cada operación define aspectos como:
+
+- método;
+- ruta;
+- parámetros;
+- cuerpo;
+- respuesta;
+- códigos HTTP;
+- autenticación;
+- contexto necesario.
+
+Agrónoma mantiene contratos REST para las APIs y contratos de eventos para las comunicaciones asíncronas.
+
+Los contratos internos establecen qué información proporciona cada servicio y qué condiciones debe cumplir una solicitud.
+
+Por ejemplo, el resumen de Silos utilizado por Mercado requiere el secreto interno y el identificador de cuenta correspondiente.
+
+El servicio verifica que el silo pertenezca a esa cuenta antes de devolver los datos.
+
+Esta forma de comunicación permite que cada componente conserve el control sobre su información.
+
+## OpenAPI y Scramble
+
+Las APIs Laravel utilizan Scramble para generar documentación OpenAPI.
+
+Los contratos OpenAPI permiten documentar:
+
+- rutas;
+- métodos;
+- parámetros;
+- cuerpos;
+- respuestas.
+
+También permiten describir las interfaces públicas e internas según las rutas y las validaciones implementadas.
+
+Cada servicio genera su propia documentación OpenAPI.
+
+El Gateway tiene una documentación independiente que describe sus rutas propias y el proxy público, pero no reemplaza la documentación de Auth, Campo, Silos, Mercado o Alertas.
+
+La documentación generada se obtiene a partir de las rutas, validaciones y respuestas del código.
+
+No obstante, puede presentar diferencias puntuales respecto del comportamiento real, como determinadas respuestas de validación o códigos de éxito.
+
+Por ese motivo, OpenAPI debe interpretarse como una representación del contrato documentado y contrastarse con la implementación cuando se necesita conocer el comportamiento exacto.
+
+Los README explican las responsabilidades generales y la arquitectura, mientras que OpenAPI permite consultar los detalles técnicos de las interfaces.
+
+## Versionado
+
+Las APIs de los microservicios utilizan el prefijo:
+
+`/api/v1`
+
+El Gateway expone las operaciones públicas bajo:
+
+`/v1`
+
+El versionado hace explícita la versión del contrato utilizada por los consumidores.
+
+Los cambios de una API deben considerar su impacto sobre el frontend y sobre otros servicios.
+
+Agregar información opcional puede mantener la compatibilidad, mientras que eliminar campos, cambiar sus tipos o modificar su significado puede afectar a los consumidores existentes.
+
+Los eventos también tienen su propio versionado. Los contratos actuales de eventos utilizan la versión 2 y Alertas conserva compatibilidad de recepción con eventos de versión 1, que normaliza a la estructura actual.
+
+El versionado de eventos es independiente del versionado de las rutas REST.
+
+## Contratos internos principales
+
+### Gateway → Auth
+
+El Gateway utiliza Auth para validar la identidad asociada al Bearer y obtener la información necesaria del usuario o dispositivo autenticado.
+
+También reenvía las operaciones públicas de login, registro y contratación, y las operaciones autenticadas de perfil y sesión.
+
+La validación de tokens se realiza mediante una ruta interna protegida por el secreto compartido.
+
+El Gateway no administra los usuarios ni genera los tokens.
+
+### Gateway → Campo
+
+El Gateway consulta Campo para obtener el contexto funcional requerido por Silos, Mercado y Alertas.
+
+Campo determina la cuenta, el rol y la estancia a partir de su propia base.
+
+El Gateway propaga ese contexto a los servicios que lo necesitan.
+
+### Auth → Campo
+
+Auth utiliza operaciones internas de Campo durante la contratación y el registro de empleados.
+
+Campo es responsable de crear la cuenta, aplicar los límites del plan y asociar al empleado con una estancia mediante un código.
+
+Cuando una coordinación falla, también pueden intervenir operaciones de compensación.
+
+### Campo → Auth
+
+Campo utiliza Auth para:
+
+- emitir tokens de dispositivos;
+- regenerar tokens;
+- revocar tokens;
+- desactivar usuarios.
+
+Las operaciones que requieren confirmación de Auth pueden impedir que Campo complete una baja o eliminación cuando el servicio de identidad no responde correctamente.
+
+### Silos → Campo
+
+Silos utiliza Campo para validar que un establecimiento pertenece a la cuenta correspondiente y para verificar los tipos de cultivo.
+
+Las referencias de cuenta, establecimiento y cultivo se mantienen como identificadores lógicos, sin acceso directo a la base de Campo.
+
+### Mercado → Silos
+
+Mercado obtiene mediante una API interna la información necesaria de un silo para calcular el índice de oportunidad de venta.
+
+El resumen incluye datos como stock, cultivo, humedad y temperatura.
+
+Mercado valida la cuenta recibida y utiliza la información devuelta sin consultar directamente las tablas de Silos.
+
+### Mercado → Campo
+
+Mercado utiliza el catálogo de cultivos de Campo.
+
+El catálogo permite relacionar cultivos con cotizaciones y obtener los límites de humedad utilizados en determinadas evaluaciones comerciales.
+
+Mercado mantiene una caché temporal del catálogo y puede utilizar una copia válida anterior mientras se actualiza la información.
+
+### Alertas → Auth
+
+Alertas consulta Auth únicamente cuando necesita resolver información del administrador para enviar un correo.
+
+Auth no interviene en la decisión de a quién pertenece una alerta ni en las reglas de visibilidad de las alertas.
+
+### Productores → Alertas
+
+Campo, Silos y Mercado pueden generar eventos que posteriormente procesa Alertas.
+
+El productor conoce el contrato del evento, pero no necesita ejecutar las reglas internas del consumidor.
+
+Alertas valida el sobre, procesa el evento, controla duplicados y aplica las reglas correspondientes.
+
+## Comunicación mediante eventos
+
+Los eventos permiten separar los servicios que originan información del componente encargado de reaccionar ante ella.
+
+El flujo general es:
+
+```text
+Campo -----\
+Silos ------+--> eventos --> Alertas
+Mercado ---/
+```
+
+Los productores utilizan Transactional Outbox para registrar los eventos junto con sus operaciones de negocio.
+
+La entrega puede realizarse mediante RabbitMQ o mediante un respaldo HTTP hacia Alertas.
+
+Alertas recibe los eventos y los incorpora a su cola Laravel para su procesamiento.
+
+El Gateway no publica ni consume eventos de mensajería.
+
+Su participación se limita a las operaciones de entrada del frontend y al proxy del feed SSE de Alertas.
+
+## Localización de servicios
+
+Agrónoma utiliza una estrategia de localización acorde con su infraestructura actual.
+
+El Gateway obtiene las direcciones mediante configuración del lado servidor:
+
+```text
+SERVICIO_AUTH_URL
+SERVICIO_CAMPO_URL
+SERVICIO_SILOS_URL
+SERVICIO_MERCADO_URL
+SERVICIO_ALERTAS_URL
+```
+
+En producción existen subdominios estables y DNS resuelve esas direcciones.
+
+Los servicios que necesitan comunicarse directamente con otros utilizan sus propias variables de configuración.
+
+Por ejemplo:
+
+- Campo utiliza la dirección de Auth y Alertas.
+- Silos utiliza las direcciones de Campo y Alertas.
+- Mercado utiliza las direcciones de Campo, Silos y Alertas.
+- Alertas utiliza la dirección de Auth para resolver información de correo.
+
+El frontend solo necesita conocer al Gateway.
+
+Actualmente no se utiliza un registro dinámico como Consul o etcd porque la infraestructura no mantiene conjuntos dinámicos de réplicas que aparezcan y desaparezcan durante la ejecución.
+
+La localización es estática y depende de las URL configuradas y de la resolución DNS.
 
 ## Health checks
 
-El Gateway y los servicios `campo`, `silos`, `mercado` y `alertas` exponen mecanismos de comprobación de estado, `GET /health/live` y `GET /health/ready`, que permiten conocer si el componente está funcionando. En esos cuatro servicios, `ready` verifica la conexión a la base de datos y responde 503 si no responde; `alertas` informa además la cantidad de trabajos pendientes.
+Los servicios disponen de mecanismos para comprobar su estado.
 
-Se diferencia conceptualmente entre:
+Se diferencian dos comprobaciones:
 
-- **Liveness:** determina si el proceso se encuentra activo.
-- **Readiness:** determina si el servicio se encuentra en condiciones de atender correctamente solicitudes.
+### Liveness
 
-Esta distinción es importante porque un proceso puede encontrarse ejecutándose y, aun así, no estar preparado para atender operaciones debido a una dependencia necesaria que no está disponible.
+`GET /health/live`
+
+Permite comprobar que la aplicación está respondiendo.
+
+En la implementación actual, los servicios devuelven una respuesta satisfactoria sin realizar una comprobación completa de todas sus dependencias.
+
+### Readiness
+
+`GET /health/ready`
+
+Permite comprobar si el servicio cumple los requisitos básicos para atender solicitudes.
+
+Los servicios que utilizan bases de datos verifican su conexión mediante una consulta simple.
+
+Alertas también informa datos relacionados con los trabajos pendientes y fallidos.
+
+El Gateway, que no tiene base de datos, verifica la configuración necesaria y la presencia de las URL de los cinco servicios.
+
+Las comprobaciones no son equivalentes:
+
+| Componente | Comprobación principal |
+|---|---|
+| Gateway | Configuración y URL necesarias |
+| Auth | Base de datos |
+| Campo | Base de datos |
+| Silos | Base de datos |
+| Mercado | Base de datos |
+| Alertas | Base de datos e información de trabajos |
+
+Un resultado correcto de readiness no significa que absolutamente todas las integraciones externas estén funcionando.
+
+Por ejemplo, la comprobación de Alertas no verifica que RabbitMQ esté disponible ni que Auth responda.
+
+De la misma manera, Campo no consulta Open-Meteo durante su health check.
+
+Los health checks permiten comprobar condiciones básicas del servicio, pero no constituyen un sistema completo de monitoreo de todas las dependencias.
+
+## Estado del sistema
+
+El Gateway dispone de una operación de estado accesible para administradores cuando está habilitada mediante configuración.
+
+Esta operación consulta los health checks de los servicios y presenta información agregada sobre la disponibilidad de los componentes.
+
+También considera el estado local de los circuit breakers.
+
+El resultado puede indicar un estado general correcto o degradado y permite identificar qué servicios no pudieron verificarse.
+
+La operación `/v1/estado` es un mecanismo de diagnóstico, no una sonda de readiness del Gateway.
+
+Por otro lado, `/v1/resumen` es una operación funcional que combina información productiva, de almacenamiento y de alertas.
+
+Ambas operaciones tienen finalidades diferentes.
 
 ## Componentes distribuidos
 
-Cada componente de Agrónoma mantiene una responsabilidad específica.
+Cada componente mantiene una responsabilidad específica:
 
-`auth` administra identidad y autenticación.
+- `auth`: identidad y autenticación;
+- `campo`: estructura productiva, usuarios operativos, dispositivos, lecturas y clima;
+- `silos`: almacenamiento y movimientos;
+- `mercado`: información económica y DSS comercial;
+- `alertas`: procesamiento de eventos, reglas y alertas;
+- `api`: intermediación entre frontend y backend.
 
-`campo` gestiona información productiva, dispositivos, lecturas y clima.
+Los componentes se relacionan mediante contratos explícitos y no mediante memoria compartida o acceso directo a las tablas de otros microservicios.
 
-`silos` administra almacenamiento y movimientos de granos.
+La independencia de las bases permite que cada servicio mantenga su propio modelo de datos y evolucione sin modificar directamente la persistencia de los demás.
 
-`mercado` concentra cotizaciones, integraciones económicas y lógica del DSS comercial.
+## Concurrencia
 
-`alertas` procesa eventos y genera alertas.
+Agrónoma no utiliza un modelo de actores.
 
-`api` proporciona la intermediación necesaria para presentar estos servicios al cliente mediante un punto de acceso común.
+Los problemas actuales de concurrencia se resuelven mediante mecanismos adaptados a cada caso:
 
-La interacción entre estos componentes se realiza mediante interfaces explícitas en lugar de compartir directamente memoria o tablas.
+- transacciones;
+- bloqueo de registros con `lockForUpdate()`;
+- claves de idempotencia;
+- secuencias;
+- locks de aplicación;
+- eventos.
 
-## Modelo de actores
+Por ejemplo, Silos utiliza bloqueo dentro de una transacción para proteger el stock frente a salidas simultáneas.
 
-Agrónoma no implementa un Actor Model completo.
+El stock no se guarda como un contador independiente, sino que se calcula a partir de los movimientos registrados.
 
-Los problemas de concurrencia identificados en el sistema son acotados y pueden resolverse utilizando herramientas más sencillas, como transacciones, bloqueos de filas e idempotencia.
+El bloqueo de la fila del silo permite serializar las operaciones que necesitan leer el stock y registrar un nuevo movimiento.
 
-Por ejemplo, la concurrencia sobre el stock de un silo se protege mediante `lockForUpdate()`.
+Campo utiliza secuencias y restricciones de unicidad para reconocer lecturas repetidas de sensores.
 
-Introducir un framework de actores únicamente para resolver estos casos añadiría complejidad sin una necesidad concreta en el alcance actual del sistema.
+Estos mecanismos resuelven problemas concretos de concurrencia sin incorporar una infraestructura adicional de actores.
 
-## Decisiones del diseño
+## Resiliencia del middleware
 
-La infraestructura disponible condiciona algunas de las decisiones de middleware.
+Las comunicaciones remotas pueden fallar aunque el componente que inició la solicitud continúe funcionando.
 
-La aplicación se despliega sobre cPanel compartido, por lo que el diseño utiliza componentes compatibles con HTTP convencional y con las capacidades disponibles en ese entorno.
+Por este motivo, el Gateway y los servicios utilizan mecanismos de resiliencia.
 
-Por este motivo, REST y JSON constituyen el mecanismo principal de interoperabilidad.
+### Timeouts
 
-El sistema evita incorporar tecnologías adicionales cuando la misma necesidad puede resolverse mediante mecanismos más simples compatibles con la infraestructura real.
+Las llamadas HTTP tienen tiempos máximos de espera.
 
-## Flujo de una solicitud
+Los valores dependen del servicio y del tipo de operación.
 
-Una solicitud típica puede describirse de la siguiente manera:
+El Gateway, por ejemplo, utiliza tiempos diferentes para las operaciones públicas de autenticación y las llamadas a los servicios de negocio.
 
-1. El frontend realiza una petición a una ruta `/v1`.
-2. El Gateway recibe la solicitud.
-3. Se genera un identificador para poder seguir la petición.
-4. Se aplican las políticas transversales correspondientes.
-5. Si la operación requiere autenticación, se valida la identidad.
-6. Para `silos`, `mercado` y `alertas` (no para `auth` ni `campo`), el Gateway resuelve el contexto del usuario (cuenta, rol y establecimiento) mediante campo en cada solicitud. Si campo no responde devuelve 503, si el usuario no tiene cuenta devuelve 403, y nunca se continúa sin contexto.
-7. El Gateway determina el servicio responsable.
-8. Se construyen las cabeceras internas necesarias.
-9. La petición se reenvía al servicio.
-10. El servicio ejecuta su lógica de negocio.
-11. La respuesta vuelve al Gateway.
-12. El Gateway devuelve el resultado al frontend.
+Una operación que supera su timeout no puede considerarse automáticamente fallida desde el punto de vista del efecto remoto: el destinatario podría haber completado el procesamiento sin que el emisor recibiera la respuesta.
 
-Desde el punto de vista del frontend, todo el backend continúa presentándose como una única interfaz aunque internamente participe más de un componente.
+### Circuit breakers
+
+El Gateway mantiene un circuito por servicio y un circuito independiente para las operaciones públicas de Auth.
+
+El circuito puede pasar por tres estados:
+
+- cerrado;
+- abierto;
+- semiabierto.
+
+Cuando se acumulan cinco fallos consecutivos, el circuito se abre durante aproximadamente 30 segundos.
+
+Durante ese período, las solicitudes se rechazan sin realizar una nueva llamada remota.
+
+Después se permite una llamada de prueba para determinar si la dependencia volvió a responder.
+
+La clasificación de errores es importante:
+
+- Las excepciones, timeouts, errores de conexión y determinados 5xx sin código de negocio se consideran fallos.
+- Las respuestas 2xx, 3xx y 4xx se consideran respuestas satisfactorias para el estado del circuito.
+- Los 5xx que incluyen un código de error de negocio se propagan, pero no necesariamente abren el circuito.
+
+Los servicios también utilizan mecanismos de circuit breaker para determinadas dependencias externas y transportes.
+
+### Reintentos
+
+El Gateway no reintenta indiscriminadamente todas las operaciones.
+
+La política permite hasta dos intentos para determinados GET cuando existe una conexión rechazada o una respuesta 5xx sin código de negocio recibida rápidamente.
+
+No reintenta después de agotar un timeout.
+
+Las operaciones de escritura como POST, PUT, PATCH y DELETE no se reintentan automáticamente.
+
+Esta distinción evita repetir operaciones que podrían haber producido efectos en el servicio remoto.
+
+Cuando una operación necesita ser repetible, debe utilizar los mecanismos de idempotencia correspondientes.
+
+## Fachadas del Gateway
+
+El Gateway no se limita a reenviar solicitudes.
+
+También contiene operaciones propias que agregan información de diferentes servicios.
+
+### Resumen
+
+`GET /v1/resumen`
+
+El resumen consulta información de Campo, Silos y Alertas.
+
+Las consultas se realizan en paralelo y el Gateway construye una respuesta agregada.
+
+Si alguno de los servicios no responde correctamente, el bloque correspondiente puede aparecer como `null` y se registra la omisión.
+
+La respuesta incluye:
+
+- lotes;
+- silos;
+- alertas;
+- `parcial`;
+- `omisiones`.
+
+El resumen puede devolver HTTP 200 aun cuando parte de la información no esté disponible.
+
+Si falla la resolución del contexto en Campo, la operación no puede continuar normalmente y devuelve un error de disponibilidad.
+
+El resumen no incluye información de Mercado.
+
+### SSE
+
+El Gateway también funciona como intermediario del feed de Alertas.
+
+El frontend no necesita conocer la URL interna de Alertas.
+
+El flujo es:
+
+```text
+Frontend
+   |
+   v
+Gateway
+   |
+   v
+Alertas
+```
+
+El Gateway utiliza una conexión HTTP de transmisión para obtener los eventos del servicio y devolverlos al navegador.
+
+La conexión tiene un timeout de establecimiento y un límite total de aproximadamente 35 segundos.
+
+Una vez iniciado el flujo, los errores no pueden devolverse como una respuesta HTTP convencional. Por eso, el Gateway puede emitir un único evento SSE terminal de error.
+
+El cliente debe interpretar ese evento y decidir si corresponde reconectar.
+
+El frontend utiliza `fetch` con autorización porque `EventSource` no permite establecer directamente la cabecera `Authorization`.
+
+También debe respetar el cursor `Last-Event-ID` para continuar desde el último evento recibido.
+
+## Limitaciones del despliegue
+
+La infraestructura productiva de Agrónoma está adaptada a cPanel.
+
+Por este motivo, el sistema utiliza mecanismos compatibles con las capacidades reales del entorno:
+
+- HTTP/HTTPS;
+- REST;
+- JSON;
+- DNS;
+- variables de entorno;
+- servicios Laravel independientes;
+- tareas programadas mediante cron HTTP externo.
+
+El despliegue no utiliza workers permanentes.
+
+Los procesos que necesitan ejecución periódica se invocan mediante mecanismos programados y ejecuciones acotadas.
+
+Campo utiliza cron HTTP externo para despachar eventos y marcar códigos de estancia vencidos.
+
+Silos y Mercado disponen de endpoints internos para despachar sus eventos pendientes.
+
+Alertas realiza pasadas acotadas de drenado de su cola Laravel mediante los mecanismos disponibles, incluyendo su Scheduler o el endpoint interno de procesamiento.
+
+Por lo tanto, no debe suponerse que existe un proceso residente ejecutándose continuamente en segundo plano.
+
+Actualmente no se utilizan gRPC, Consul, etcd, Kubernetes ni service mesh.
+
+La localización de servicios es configurada y no dinámica, y los health checks no sustituyen un sistema completo de orquestación.
+
+Estas decisiones mantienen la infraestructura alineada con las necesidades actuales del proyecto y evitan incorporar componentes adicionales que no son necesarios para su despliegue.
+
+## Ejemplo de interoperabilidad: índice de oportunidad de venta
+
+El cálculo del índice permite observar cómo colaboran distintos dominios sin compartir sus bases:
+
+```text
+Frontend
+   |
+Gateway
+   |
+Mercado ----> Silos
+   |
+   +----> Campo
+   |
+   +--> cálculo del índice
+   |
+   +--> Outbox --> RabbitMQ / HTTP --> Alertas
+```
+
+El frontend realiza la solicitud al Gateway.
+
+El Gateway autentica al usuario y obtiene el contexto desde Campo.
+
+Mercado recibe las cabeceras internas y solicita a Silos los datos necesarios del recurso.
+
+Silos sigue siendo propietario de la información del almacenamiento y Mercado utiliza únicamente los datos definidos por ese contrato.
+
+Mercado también consulta el catálogo de Campo cuando necesita información de cultivos.
+
+Con esos datos y su propia información económica, calcula el índice y guarda el resultado.
+
+La operación utiliza una clave de idempotencia para evitar cálculos duplicados ante reintentos de la misma intención.
+
+El resultado y el evento correspondiente se registran dentro de una transacción local.
+
+Posteriormente, Alertas recibe el evento y aplica sus reglas de negocio.
+
+Este ejemplo muestra cómo los componentes pueden colaborar mediante middleware y contratos sin compartir sus bases de datos ni mezclar sus responsabilidades.
+
+## Decisiones de arquitectura
+
+Las principales decisiones de middleware y componentes distribuidos de Agrónoma son:
+
+- Mantener un único punto de entrada público mediante el Gateway.
+- Separar autenticación de autorización de negocio.
+- Utilizar Auth como autoridad de identidad.
+- Utilizar Campo como autoridad de cuenta y contexto.
+- Reconstruir las cabeceras internas para evitar confiar en datos enviados por el cliente.
+- Mantener las APIs internas protegidas mediante un secreto compartido.
+- Conservar bases de datos independientes.
+- Utilizar contratos REST para las comunicaciones síncronas.
+- Utilizar eventos y Transactional Outbox para procesamiento desacoplado.
+- Documentar las interfaces mediante OpenAPI.
+- Utilizar DNS y variables de entorno para localizar servicios.
+- Aplicar timeouts y circuit breakers para contener fallos.
+- Mantener el despliegue compatible con cPanel mediante ejecuciones programadas.
+
+Estas decisiones buscan equilibrar separación de responsabilidades, seguridad, interoperabilidad y simplicidad operativa.
+
+## Conclusión
+
+El middleware y los componentes distribuidos de Agrónoma permiten que diferentes servicios colaboren sin perder su independencia funcional y de persistencia.
+
+El API Gateway centraliza el acceso externo y determinadas responsabilidades transversales, mientras que Auth, Campo, Silos, Mercado y Alertas conservan la autoridad sobre sus respectivos dominios.
+
+Los contratos REST, la propagación controlada de identidad, las APIs internas, los eventos, los mecanismos de resiliencia y la documentación OpenAPI permiten integrar los componentes de manera explícita.
+
+La arquitectura no requiere incorporar todos los mecanismos posibles de middleware distribuido. Utiliza aquellos que responden a las necesidades reales del sistema y a las condiciones de su infraestructura productiva.

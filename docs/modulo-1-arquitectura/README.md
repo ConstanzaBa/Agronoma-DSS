@@ -1,320 +1,419 @@
-# Módulo 1 \- Arquitectura
+# Módulo 1 - Arquitectura
 
 ## Objetivo
 
 Este módulo documenta la arquitectura de **Agrónoma**, un Sistema de Soporte a la Toma de Decisiones (DSS) orientado al ámbito agropecuario.
 
-La arquitectura busca separar las distintas responsabilidades del sistema en servicios independientes y permitir la integración de información de campo, almacenamiento de granos, mercado y alertas detrás de un único punto de entrada.
+La arquitectura separa las distintas responsabilidades del sistema en servicios independientes e integra información de campo, almacenamiento de granos, mercado y alertas detrás de un único punto de entrada.
 
-Para describir la arquitectura se utiliza el **modelo 4\+1 de Kruchten**, analizando el sistema desde las vistas lógica, de desarrollo, de procesos y física, y validándolas mediante escenarios concretos de funcionamiento.
+Para describir la solución se utiliza el **modelo 4+1 de Kruchten**, analizando el sistema desde las vistas lógica, de desarrollo, de procesos y física, y relacionándolas mediante escenarios concretos de funcionamiento.
 
 ## Clasificación de la arquitectura
 
 Agrónoma puede analizarse desde dos ejes diferentes:
 
-| Eje             | Clasificación                  |
-| --------------- | ------------------------------ |
-| Infraestructura | Distribuida, cliente\-servidor |
-| Desarrollo      | Microservicios por dominio     |
+| Eje             | Clasificación                 |
+| --------------- | ----------------------------- |
+| Infraestructura | Distribuida, cliente-servidor |
+| Desarrollo      | Microservicios por dominio    |
 
-La infraestructura es distribuida porque los distintos servicios funcionan como nodos autónomos y se comunican mediante la red, sin compartir memoria.
+La infraestructura es distribuida porque los servicios funcionan como componentes independientes, se comunican mediante la red, no comparten memoria y pueden fallar de manera independiente.
 
-Desde el punto de vista del desarrollo, las responsabilidades están separadas por dominio. Cada servicio administra su propia lógica y, cuando corresponde, sus propios datos.
+Desde el punto de vista del desarrollo, las responsabilidades están separadas por dominio. Cada servicio administra su propia lógica y, cuando corresponde, su propia persistencia.
 
-Esta separación evita construir un backend monolítico y permite que cada parte del sistema tenga responsabilidades claramente delimitadas.
+### Qué aplica Agrónoma y qué no
+
+| Concepto del módulo | Estado en Agrónoma | Aplicación concreta |
+| --- | --- | --- |
+| Modelo 4+1 (cuatro vistas y escenarios) | Aplica | Este documento describe las cuatro vistas y los recorre con escenarios reales. |
+| Infraestructura distribuida | Aplica | Seis servicios backend más el frontend, cada uno en su propio subdominio, sin memoria compartida y con comunicación por HTTP y mensajería. |
+| Cliente-servidor | Aplica | Frontend → Gateway, Gateway → servicios y servicio → servicio (por ejemplo, Mercado → Silos). |
+| Desarrollo por microservicios | Aplica | Auth, Campo, Silos, Mercado y Alertas, cada uno con su base de datos y su API; el Gateway no tiene base de datos. |
+| Infraestructura centralizada | Aplica en parte | No hay un servidor único, pero el Gateway es el punto de entrada común, y Auth (validación de tokens) y Campo (contexto de cuenta) son dependencias duras de otros servicios. |
+| Redundancia y alta disponibilidad | No implementada | El despliegue no incluye replicación ni alta disponibilidad: separar servicios no evita que la caída de uno de ellos afecte a las rutas que dependen de él. |
+| Procesamiento paralelo | No aplica | No se usa cómputo sobre memoria compartida; el sistema es de uso transaccional y de reglas, no de cálculo intensivo. |
 
 ## Arquitectura general
 
 El usuario interactúa con una aplicación web desarrollada en React.
 
-El frontend no accede directamente a los servicios internos. Todas las solicitudes pasan primero por el servicio api, que implementa el patrón **API Gateway**.
+El frontend no accede directamente a los servicios internos. Sus solicitudes, al igual que las de los dispositivos, pasan primero por `api`, que cumple el rol de **API Gateway**.
 
 La estructura general es:
 
-                         Frontend React
+**Frontend React → API Gateway → servicios de dominio**
 
-                         agronoma.site
+Los servicios principales son:
 
-                               \|
+- `auth`
+- `campo`
+- `silos`
+- `mercado`
+- `alertas`
 
-                         HTTPS \+ JSON
+Además existen comunicaciones directas entre determinados servicios cuando una operación necesita información de otro dominio.
 
-                               \|
+Campo, Silos y Mercado también producen eventos que posteriormente procesa Alertas.
 
-                               v
+Existen dos accesos que no pasan por el Gateway, porque no son del frontend: el webhook de cotizaciones que recibe Mercado de un sistema externo (autenticado por firma HMAC) y las tareas periódicas, que se disparan mediante cron HTTP externo contra rutas internas protegidas con un secreto compartido.
 
-                         API Gateway
+Las integraciones con terceros quedan encapsuladas en el dominio correspondiente. Campo consume información meteorológica y Mercado concentra las integraciones relacionadas con precios y divisas.
 
-                              api
-
-                               \|
-
-          \+\-\-\-\-\-\-\-\-\-\-\-\+\-\-\-\-\-\-\-\-\+\-\-\-\-\-\-\-\-\+\-\-\-\-\-\-\-\-\-\-\-\+
-
-          \|           \|                 \|           \|
-
-          v           v                 v           v
-
-        auth        campo             silos      mercado
-
-                                                   \|
-
-                                                   \| REST
-
-                                                   v
-
-                                                 silos
-
-          campo \-\-\-\-\-\-\-\-\+
-
-                        \|
-
-          silos \-\-\-\-\-\-\-\-\+\-\-\-\-> eventos \-\-\-\-> alertas
-
-                        \|
-
-          mercado \-\-\-\-\-\-\+
-
-          campo   \-\-\-\-> Open\-Meteo
-
-          mercado \-\-\-\-> granos.ar / DolarAPI
-
-El Gateway funciona como punto central de acceso, mientras que los servicios internos mantienen las responsabilidades de sus respectivos dominios.
+El Gateway funciona como punto central de acceso, mientras que los servicios mantienen las responsabilidades de sus respectivos dominios.
 
 ## Componentes principales
 
 ### Frontend
 
-Aplicación web responsable de presentar la información al usuario.
+Aplicación web desarrollada en React y responsable de presentar la información al usuario.
 
-Consume el sistema exclusivamente mediante el API Gateway y permite visualizar y operar sobre la información proporcionada por los diferentes servicios.
+Consume el backend exclusivamente mediante el API Gateway y permite visualizar y operar sobre la información proporcionada por los diferentes servicios. Para las novedades de alertas combina el feed SSE con consultas REST periódicas.
 
-### API Gateway (api)
+### API Gateway (`api`)
 
-Es la única puerta de entrada desde el frontend hacia los servicios internos.
+Es la puerta de entrada utilizada por el frontend y por los dispositivos para acceder al backend.
 
 Entre sus responsabilidades se encuentran:
 
 - enrutar solicitudes;
-- validar la autenticación;
+- validar la autenticación mediante Auth (con una caché corta de la validación);
 - aplicar CORS;
-- aplicar limitación de solicitudes;
-- resolver el contexto del usuario (cuenta, rol y establecimiento) mediante campo y propagar identidad y contexto hacia los servicios;
-- impedir la exposición pública de las rutas internas `/interno/*`;
-- aplicar circuit breakers frente a fallos;
-- proporcionar operaciones de fachada como /v1/resumen.
+- aplicar limitación de solicitudes (para rutas públicas, para personas y dispositivos autenticados y para tokens rechazados);
+- resolver mediante Campo el contexto del usuario (cuenta, rol y establecimiento), únicamente para las rutas de Silos, Mercado y Alertas y para `/v1/resumen`;
+- propagar identidad, cuenta, rol y establecimiento cuando corresponde;
+- reconstruir las cabeceras internas en lugar de confiar en las enviadas por el cliente;
+- generar un `X-Request-Id` por solicitud y propagarlo a los servicios;
+- impedir la exposición pública de las rutas `/interno/*`;
+- aplicar timeouts por servicio y circuit breakers frente a fallos;
+- reintentar únicamente solicitudes `GET`, y nunca después de agotar un timeout;
+- limitar los tokens de dispositivo a la operación de enviar lecturas;
+- proporcionar operaciones propias: el resumen agregado `/v1/resumen`, el diagnóstico `/v1/estado` (deshabilitado por defecto) y el proxy del feed SSE de Alertas.
 
-El Gateway no posee una base de datos de dominio propia.
+El Gateway no posee base de datos propia (solo utiliza una caché efímera para la validación de tokens, los límites y los circuit breakers) y no concentra las reglas de los distintos dominios.
 
-### auth
+### `auth`
 
 Centraliza la identidad y autenticación de usuarios y dispositivos.
 
-Gestiona usuarios, roles y tokens de acceso, además de la contratación simulada, el primer ingreso del administrador, el perfil y el alta lógica de empleados. Es el único servicio que trabaja directamente con las contraseñas de los usuarios.
+Gestiona:
 
-No existe registro público para administradores: el usuario `admin` se crea únicamente mediante una contratación. Los empleados sí se registran públicamente, pero mediante un código generado por el administrador.
+- usuarios;
+- contraseñas, incluyendo su cambio y su recuperación;
+- login;
+- tokens de acceso;
+- tokens de dispositivos;
+- validación de tokens para los demás servicios;
+- primer ingreso;
+- perfil;
+- registro de empleados;
+- coordinación del flujo de contratación.
 
-### campo
+Los administradores no disponen de un registro público. Se crean mediante la contratación de una cuenta.
 
-Gestiona cuentas y planes, establecimientos rurales, lotes, cultivos, dispositivos y lecturas de sensores, junto con los códigos de registro y la asignación de empleados.
+Durante ese flujo, Auth crea al administrador y coordina con Campo la creación de la cuenta y su plan. El administrador recibe una contraseña temporal que deberá reemplazar durante el primer ingreso.
 
-Es también la fuente utilizada para resolver el contexto funcional de cada usuario (`usuario_id`, `cuenta_id`, rol y `establecimiento_id`) mediante un endpoint interno.
+Los empleados se registran mediante un código de estancia generado previamente por el administrador en Campo (de un solo uso, con vencimiento y revocable) y quedan asociados a la cuenta y al establecimiento correspondientes.
 
-También integra información meteorológica y origina eventos relacionados con la telemetría recibida.
+### `campo`
 
-### silos
+Gestiona el núcleo productivo de Agrónoma:
 
-Administra los silos, el stock almacenado, las mediciones y sus movimientos.
+- cuentas;
+- planes;
+- establecimientos rurales;
+- empleados;
+- códigos de estancia;
+- lotes;
+- cultivos;
+- dispositivos;
+- lecturas de sensores;
+- lluvia;
+- clima.
 
-Sus datos se aíslan por cuenta y establecimiento: el administrador accede a los recursos de su cuenta y el empleado a los de su establecimiento. Antes de crear o editar un silo puede validar con campo que el establecimiento pertenece a la cuenta correspondiente.
+También es la fuente utilizada para resolver el contexto funcional de los usuarios.
 
-Las operaciones sobre stock se protegen mediante transacciones y bloqueo de registros para evitar inconsistencias frente a operaciones concurrentes.
+A partir del identificador del usuario puede determinar la cuenta, el rol operativo y el establecimiento correspondiente. Campo recalcula ese contexto desde su propia base en cada pedido y no confía en las cabeceras de contexto recibidas.
 
-### mercado
+Campo integra además la información meteorológica (con caché y respaldo en el último dato almacenado) y genera eventos relacionados con la telemetría recibida, que registra en su outbox (`eventos_salida`).
 
-Implementa las funciones del DSS relacionadas con información económica.
+### `silos`
 
-Gestiona cotizaciones, divisas, insumos, supuestos, márgenes e índice de oportunidad de venta. Las cotizaciones, divisas e insumos son datos globales (lectura para cualquier usuario autenticado, escritura bloqueada para las cuentas), mientras que los supuestos, el margen y el índice de venta son información privada de la cuenta, accesible solo para el administrador. Los supuestos de margen se guardan con la `cuenta_id` de la identidad (nunca la del cuerpo de la solicitud) y se consultan por cuenta (el filtro incluye además, por compatibilidad, los registros previos sin cuenta cargados por el propio usuario); el margen se calcula con los supuestos de la cuenta sobre cotizaciones globales, el historial del índice de venta se filtra con ese mismo criterio, y el índice de venta solo se calcula si Silos informa que el silo pertenece a la cuenta (en caso contrario responde 404). En Mercado estos recursos se filtran por cuenta y no por establecimiento. También encapsula la integración con proveedores externos de precios y tipo de cambio.
+Gestiona:
 
-### alertas
+- silos y silobolsas;
+- capacidad;
+- cultivo almacenado;
+- humedad y temperatura;
+- movimientos de entrada y salida;
+- stock.
 
-Consume los eventos generados por los demás servicios y aplica reglas para generar alertas.
+El stock se obtiene a partir del historial de movimientos.
 
-Las alertas pueden entregarse al frontend y formar parte del proceso de notificación del sistema. Participa del esquema de contexto por cuenta y establecimiento cuando corresponde. Los objetivos de precio son información comercial de la cuenta, solo para administradores; las reglas son globales, pueden consultarse por cualquier usuario autenticado y su creación o modificación se rechaza con 403. Los objetivos de precio se crean con la `cuenta_id` de la identidad (nunca la del cuerpo de la solicitud) y no se duplican dentro de la cuenta. Las alertas se generan con la `cuenta_id` y el `establecimiento_id` del evento. El administrador ve las alertas de su cuenta (y, por compatibilidad, las previas sin cuenta que generó su propio usuario); el empleado ve solo las de su cuenta y su establecimiento, y sin establecimiento registrado no ve ninguna. Los objetivos de precio se filtran por cuenta y solo los gestiona el administrador. Un recurso no visible para el usuario responde 404.
+Las operaciones críticas utilizan transacciones y bloqueo de registros para evitar inconsistencias cuando varias solicitudes intentan modificar simultáneamente el mismo silo.
 
-## Modelo 4\+1
+Los datos se aíslan mediante el contexto de cuenta y establecimiento, que Silos recibe ya resuelto desde el Gateway.
+
+Cuando es necesario, Silos consulta a Campo para validar que un establecimiento pertenece a la cuenta correspondiente y que el cultivo existe.
+
+Cada medición registra un evento de temperatura en la outbox de Silos, y el servicio ofrece un resumen interno por silo que consume Mercado.
+
+### `mercado`
+
+Concentra las funciones económicas y de soporte a la decisión.
+
+Gestiona:
+
+- cotizaciones de granos;
+- divisas;
+- precios de insumos;
+- supuestos de margen;
+- margen estimado;
+- índice de oportunidad de venta;
+- historial de resultados.
+
+Las cotizaciones, divisas e insumos funcionan como información global de referencia.
+
+Los precios se actualizan de forma diferida: Mercado responde con el último dato almacenado y actualiza después, conservando el último valor si el proveedor falla. Solo cuando no hay ningún dato guardado las consultas esperan al proveedor.
+
+Los supuestos, márgenes e índices se relacionan con la cuenta correspondiente y son de uso exclusivo del administrador.
+
+Para calcular el índice de oportunidad de venta, Mercado solicita a Silos la información necesaria del almacenamiento y verifica que el recurso corresponda a la cuenta. También consulta a Campo el catálogo de cultivos (con caché) para resolver los cultivos cotizados y el límite de humedad.
+
+El índice se genera mediante un `POST` idempotente y se consulta mediante un `GET`, que devuelve el último resultado almacenado sin recalcular.
+
+También encapsula las integraciones externas utilizadas para obtener información económica y recibe cotizaciones mediante un webhook firmado.
+
+### `alertas`
+
+Procesa eventos producidos por otros servicios y aplica reglas para generar alertas.
+
+Entre sus responsabilidades se encuentran:
+
+- reglas de alerta;
+- alertas activas;
+- atención y resolución;
+- objetivos de precio;
+- procesamiento de eventos (con deduplicación, control de orden y una cola interna de Laravel que se drena sin worker permanente);
+- notificaciones, incluido el correo opcional;
+- feed de novedades hacia el frontend.
+
+Las alertas se relacionan con la cuenta y, cuando corresponde, con el establecimiento, lote o silo involucrado.
+
+El administrador puede acceder a las alertas correspondientes a su cuenta. Los empleados quedan restringidos a la estancia que les corresponde y no ven las alertas de mercado ni de objetivo de precio.
+
+Los objetivos de precio pertenecen a la cuenta.
+
+## Modelo 4+1
 
 ### Vista lógica
 
-La vista lógica representa las funcionalidades que utiliza el usuario y los principales conceptos del dominio.
+La vista lógica representa las funcionalidades disponibles para el usuario y los conceptos principales del dominio.
 
 En Agrónoma aparecen, entre otros:
 
 - cuentas y planes;
-- usuarios (administradores y empleados);
-- códigos de registro;
+- administradores y empleados;
 - establecimientos;
 - lotes;
+- cultivos;
 - dispositivos;
 - lecturas;
-- registros climáticos;
+- lluvia y clima;
 - silos;
-- movimientos de stock;
+- movimientos y stock;
 - cotizaciones;
 - márgenes;
 - índices de venta;
-- reglas de alerta;
+- objetivos de precio;
+- reglas;
 - alertas.
 
-La separación funcional se refleja directamente en los servicios responsables de cada dominio.
+Cada conjunto de conceptos se encuentra asociado al servicio responsable de su dominio.
 
 ### Vista de desarrollo
 
-El código se divide en proyectos independientes según responsabilidad:
+El código se organiza en proyectos independientes según responsabilidad:
 
-front/
+- `front/`
+- `api/`
+- `auth/`
+- `campo/`
+- `silos/`
+- `mercado/`
+- `alertas/`
 
-api/
+El frontend utiliza React y los servicios backend utilizan Laravel/PHP.
 
-auth/
+La interacción entre dominios no se resuelve mediante acceso directo a las tablas de otros servicios.
 
-campo/
-
-silos/
-
-mercado/
-
-alertas/
-
-Esta organización permite separar la interfaz, el Gateway y los dominios de negocio.
-
-Los servicios backend están desarrollados con Laravel, mientras que el frontend utiliza React.
-
-La interacción entre dominios no se resuelve mediante acceso directo a las tablas de otros servicios. Las referencias entre servicios son lógicas y la comunicación se realiza mediante APIs (incluyendo APIs internas protegidas) o eventos.
+Las relaciones se mantienen mediante identificadores lógicos y la comunicación se realiza mediante APIs, endpoints internos protegidos o eventos.
 
 ### Vista de procesos
 
-La vista de procesos describe cómo colaboran los componentes mientras el sistema está en ejecución.
+Durante la ejecución, Agrónoma combina distintos mecanismos de comunicación y coordinación:
 
-Agrónoma combina diferentes mecanismos:
+- REST/HTTP para operaciones que necesitan una respuesta inmediata;
+- eventos v2 para procesamiento desacoplado, registrados en una outbox transaccional y transportados mediante RabbitMQ con respaldo HTTP;
+- Laravel Queue (cola en base de datos) para el procesamiento interno de los eventos en Alertas;
+- SSE para novedades de alertas;
+- un webhook firmado (HMAC) para recibir cotizaciones de un sistema externo;
+- transacciones y bloqueos para operaciones concurrentes;
+- idempotencia para operaciones que pueden repetirse;
+- timeouts en las llamadas entre servicios, circuit breakers en el Gateway y en Mercado, y rate limiting en el Gateway;
+- un `X-Request-Id` propagado entre servicios para trazar una solicitud distribuida.
 
-- REST para comunicación síncrona;
-- eventos para comunicación desacoplada;
-- SSE para actualización del feed de alertas;
-- webhooks para recepción de eventos externos;
-- mecanismos de exclusión mutua para operaciones concurrentes;
-- circuit breakers para evitar insistir sobre servicios no disponibles.
+El Gateway recibe las solicitudes externas y las dirige al dominio correspondiente.
 
-El Gateway recibe las solicitudes externas y las deriva al servicio correspondiente.
+Campo, Silos y Mercado producen eventos que posteriormente consume Alertas, evitando que los productores tengan que conocer su lógica interna. La entrega es *at-least-once*: se reintenta con el mismo identificador de evento y Alertas deduplica.
 
-Algunas operaciones producen eventos que posteriormente son procesados por alertas, evitando que el productor del evento necesite conocer la lógica de generación de alertas.
+El despliegue no utiliza workers ni un planificador permanente. El despacho de la outbox y el procesamiento de la cola de Alertas se disparan después de responder los pedidos que generan eventos y mediante tareas periódicas por cron HTTP externo (por ejemplo, el despacho de la outbox de Campo cada minuto). Si no hay tráfico ni cron, los eventos esperan en la outbox hasta la siguiente oportunidad.
 
 ### Vista física
 
-En producción, los componentes se exponen mediante dominios o subdominios independientes.
+En producción, los componentes se publican en cPanel, mediante dominios o subdominios independientes:
 
-agronoma.site
+- `agronoma.site`
+- `api.agronoma.site`
+- `auth.agronoma.site`
+- `campo.agronoma.site`
+- `silos.agronoma.site`
+- `mercado.agronoma.site`
+- `alertas.agronoma.site`
 
-api.agronoma.site
+Los servicios de dominio mantienen persistencia separada y el Gateway no posee base de datos propia.
 
-auth.agronoma.site
+Fuera de esos subdominios, el sistema depende de componentes externos que pueden fallar de manera independiente:
 
-campo.agronoma.site
+- RabbitMQ (CloudAMQP) como transporte de eventos;
+- un transporte de correo SMTP;
+- proveedores de clima (Open-Meteo) e información económica (granos.ar y DolarAPI);
+- un servicio de cron HTTP que dispara las tareas periódicas.
 
-silos.agronoma.site
-
-mercado.agronoma.site
-
-alertas.agronoma.site
-
-Los servicios de dominio mantienen bases de datos separadas.
-
-El Gateway no posee una base de datos de negocio.
-
-La comunicación con servicios externos también forma parte de esta vista, incluyendo las fuentes utilizadas para clima, cotizaciones y mensajería.
+El despliegue no incluye replicación ni alta disponibilidad.
 
 ## Modelo de cuenta
 
-La unidad principal de aislamiento funcional es la cuenta. Una contratación crea un único usuario administrador (rol `admin`), una única cuenta asociada a él y un plan (`core`, `pro` o `enterprise`). Cada contratación genera una cuenta independiente.
+La **cuenta** es la principal unidad de organización y aislamiento de Agrónoma.
 
-La jerarquía resultante es cuenta → administrador/empleados → establecimientos y recursos dependientes.
+Cada contratación crea:
 
-- El administrador administra los recursos de su cuenta y no está limitado a un único establecimiento.
-- El empleado pertenece a la cuenta del administrador que lo incorpora, queda asociado a un establecimiento y solo opera sobre los recursos permitidos de ese establecimiento.
+- una cuenta;
+- un plan;
+- un único administrador inicial.
 
-La relación entre auth y campo se mantiene mediante identificadores lógicos, no mediante claves foráneas entre bases.
+La jerarquía principal es:
 
-## Escenarios de validación
+**Cuenta → establecimientos → lotes → dispositivos**
 
-La vista "\+1" del modelo se utiliza para comprobar que las otras vistas son coherentes frente a situaciones reales.
+Las personas se relacionan con ella de la siguiente forma:
+
+**Cuenta → administrador / empleados → estancia (establecimiento)**
+
+Además:
+
+- una cuenta puede tener múltiples establecimientos;
+- el administrador opera sobre los recursos de su cuenta;
+- el administrador es único por cuenta y no es un empleado;
+- los empleados pertenecen a la misma cuenta y quedan asociados a una única estancia (establecimiento) mediante un código de registro de un solo uso, con vencimiento y revocable;
+- un establecimiento puede tener múltiples lotes;
+- un lote puede tener múltiples dispositivos.
+
+Auth conserva la identidad del usuario y Campo mantiene la información funcional de la cuenta y su estructura productiva.
+
+Las relaciones entre ambos servicios se mantienen mediante identificadores lógicos y APIs internas, no mediante claves foráneas entre sus bases.
+
+## Escenarios principales
 
 ### Recepción de una lectura de sensor
 
-1. Un dispositivo envía una lectura.
-2. La solicitud pasa por el Gateway.
-3. campo recibe y almacena la lectura.
-4. La secuencia del dispositivo permite detectar duplicados y mantener el orden lógico.
-5. campo publica el evento correspondiente, incorporando `cuenta_id` y `establecimiento_id` obtenidos desde su propia jerarquía y no enviados por el sensor.
-6. alertas procesa posteriormente ese evento y evalúa sus reglas.
+1. Un dispositivo envía una lectura con su token de dispositivo, que solo permite crear lecturas.
+2. La solicitud ingresa mediante el Gateway, que valida el token con Auth, comprueba ese permiso y la reenvía a Campo.
+3. Campo identifica el dispositivo y, a partir de él, el lote, la estancia y la cuenta. Rechaza las lecturas de sensores inactivos, de estancias dadas de baja o de cuentas no activas.
+4. La secuencia, única por dispositivo, permite detectar duplicados (se responde sin repetir el efecto) y mantener el orden: solo la lectura más reciente actualiza el estado del lote.
+5. Campo registra el evento de lectura recibida en su outbox, dentro de la misma transacción que la lectura.
+6. Después de responder, Campo intenta entregar el evento: primero por RabbitMQ y, si falla, por HTTP. Si ambos canales fallan, el evento queda pendiente y se reintenta más tarde (el cron HTTP de Campo dispara el despacho cada minuto).
+7. Alertas encola el evento, descarta duplicados y eventos fuera de orden, y evalúa sus reglas.
 
-Este escenario relaciona dispositivos y lotes de la vista lógica, el servicio campo de la vista de desarrollo y la comunicación entre componentes de las vistas de procesos y física.
+La recepción de la lectura y el procesamiento de la alerta quedan separados.
 
 ### Dos salidas simultáneas de un silo
 
 Dos solicitudes pueden intentar retirar stock del mismo silo al mismo tiempo.
 
-El servicio silos protege esta operación mediante una transacción y lockForUpdate(), evitando que ambas operaciones utilicen simultáneamente un mismo valor de stock y generen un resultado inconsistente.
+Silos protege la operación mediante una transacción y bloqueo del registro antes de calcular y validar el stock.
 
-Este escenario demuestra cómo una decisión de arquitectura y persistencia protege una regla del dominio ante concurrencia.
+De esta forma, las operaciones que compiten por el mismo silo se procesan una a una: la segunda calcula con el stock ya reducido y no puede retirar, junto con la primera, más cantidad de la disponible.
 
-### El precio alcanza un objetivo del productor
+Además, cada movimiento lleva una clave de idempotencia, de modo que un reintento del mismo pedido no se registra dos veces.
 
-1. mercado obtiene o actualiza una cotización.
-2. La cotización se almacena y se genera el evento correspondiente.
-3. alertas procesa el evento.
-4. Se comprueban los objetivos de precio configurados.
-5. Si corresponde, se genera una alerta.
-6. La alerta puede llegar al usuario mediante los mecanismos de notificación disponibles.
+### Contratación de una cuenta
 
-El escenario demuestra la separación entre la obtención de información económica y la decisión de notificar al usuario.
+1. Se solicita una contratación indicando el plan y los datos del administrador.
+2. Auth crea al administrador, con primer ingreso pendiente y una contraseña temporal almacenada mediante hash, dentro de una transacción local.
+3. Auth solicita a Campo la creación de la cuenta, y Campo valida el plan.
+4. Campo crea la cuenta con el plan correspondiente.
+5. Auth vincula al administrador con el identificador de la cuenta y confirma su transacción.
+6. Recién entonces se envía la contraseña temporal mediante Laravel Mail, lo que requiere un transporte de correo real. Si el envío falla, la contratación se anula (se elimina el usuario y se compensa la cuenta en Campo) y se responde que el servicio no está disponible.
+7. Si la coordinación falla antes de completarse, se aplican operaciones de rollback y compensación para evitar dejar recursos huérfanos. Las compensaciones son de mejor esfuerzo.
+8. El administrador inicia sesión con la contraseña temporal y debe completar el primer ingreso con una contraseña nueva.
 
-### Contratación de un plan
+### Objetivo de precio
 
-1. La persona contrata un plan (contratación simulada, sin pasarela de pago).
-2. auth crea el usuario `admin` con una contraseña temporal almacenada mediante hash.
-3. auth solicita a campo la creación de la cuenta y recibe su identificador.
-4. auth vincula lógicamente al administrador con esa cuenta.
-5. Se genera el correo simulado con las credenciales iniciales.
-6. Si la coordinación falla, los mecanismos de compensación evitan dejar administradores o cuentas huérfanas.
-
-El escenario relaciona los conceptos de cuenta y plan de la vista lógica con la colaboración síncrona entre auth y campo de la vista de procesos.
+1. Mercado obtiene una cotización, ya sea de un proveedor externo o del webhook firmado, y la almacena.
+2. Mercado registra en su outbox el evento de cotización actualizada, que es global: no lleva cuenta ni establecimiento.
+3. El evento se entrega a Alertas por RabbitMQ o, como respaldo, por HTTP.
+4. Alertas, como el evento no pertenece a una cuenta, recorre los objetivos de precio activos de ese cultivo. No los evalúa si el dato está desactualizado.
+5. Por cada cuenta cuyo objetivo se cumple, genera una alerta informativa, con un enfriamiento de 24 horas, que solo ve el administrador.
+6. La nueva alerta queda disponible mediante la API, el feed SSE y, si está habilitado, el correo.
 
 ## Decisiones arquitectónicas principales
 
-### API Gateway como único punto de entrada
+### API Gateway como punto de entrada
 
-El frontend no necesita conocer la ubicación de todos los servicios.
+El frontend se comunica con una única API.
 
-api centraliza las responsabilidades transversales relacionadas con las solicitudes externas y oculta la distribución interna del backend.
+El Gateway concentra las responsabilidades comunes de acceso y oculta al cliente la distribución interna de los servicios.
 
-### Separación de datos
+Las reglas de negocio continúan implementadas en cada dominio.
 
-Cada servicio administra los datos correspondientes a su dominio.
+### Datos separados por dominio
 
-Un servicio no realiza JOIN con tablas pertenecientes a otro servicio ni necesita las credenciales de sus bases de datos.
+Cada servicio administra únicamente sus propios datos.
 
-Cuando debe conservarse una relación entre dominios se utiliza una referencia lógica mediante identificadores (`usuario_id`, `cuenta_id`, `establecimiento_id`), sin claves foráneas entre bases. Si un servicio necesita información de otro, la obtiene mediante endpoints internos protegidos.
+No se realizan JOIN entre las bases de servicios diferentes ni un servicio utiliza directamente las credenciales de base de otro.
 
-### Comunicación desacoplada
+Cuando es necesario relacionar información se utilizan identificadores lógicos y contratos explícitos.
 
-No todas las operaciones requieren una respuesta inmediata de otro componente.
+### Comunicación síncrona cuando es necesaria
 
-Los eventos permiten separar al productor de información del procesamiento posterior realizado por alertas, reduciendo el acoplamiento entre servicios.
+Las APIs internas se utilizan cuando una operación necesita confirmar información perteneciente a otro dominio antes de continuar.
 
-### Aislamiento de integraciones externas
+Por ejemplo, el Gateway valida los tokens con Auth y pide el contexto a Campo, Mercado consulta Silos para calcular el índice de oportunidad de venta y Silos consulta Campo para validar un establecimiento.
 
-Las integraciones con terceros quedan encapsuladas dentro del dominio al que pertenecen.
+Esta dependencia tiene un costo: si el servicio consultado no responde, la operación falla de forma controlada (por ejemplo, con un error de servicio no disponible) y no se continúa sin la confirmación.
 
-Por ejemplo, campo concentra la integración climática y mercado las integraciones relacionadas con precios y divisas.
+### Eventos para procesamiento desacoplado
 
-De esta manera, un cambio de proveedor externo no implica modificar todos los componentes del sistema.
+Los hechos que pueden procesarse posteriormente se comunican mediante eventos.
+
+Esto permite que Campo, Silos y Mercado produzcan información sin incorporar directamente las reglas responsables de generar alertas.
+
+Cada productor persiste el evento en una outbox (`eventos_salida`) dentro de la misma transacción del cambio de negocio y lo entrega a Alertas mediante RabbitMQ o, como respaldo, mediante HTTP. Alertas descarta duplicados y eventos fuera de orden.
+
+La entrega no es perfecta: sin workers permanentes depende del tráfico y de los cron HTTP, y los eventos que agotan sus reintentos se recuperan de forma manual.
+
+### Integraciones externas aisladas
+
+Las dependencias de terceros permanecen dentro del dominio que las utiliza.
+
+Campo concentra el acceso a la información meteorológica y Mercado las fuentes de información económica.
+
+Esto evita distribuir el contrato específico de un proveedor por diferentes partes del sistema.
+
+### Consistencia y concurrencia
+
+Las operaciones que atraviesan distintas bases utilizan transacciones locales y compensaciones cuando corresponde.
+
+Las operaciones concurrentes dentro de un mismo dominio utilizan mecanismos de base de datos para proteger el estado compartido: transacciones, bloqueo de filas y restricciones de unicidad. Las operaciones que pueden repetirse se protegen con idempotencia.
+
+De esta forma, la arquitectura mantiene separados los servicios sin dejar de contemplar los problemas de consistencia derivados de esa separación.

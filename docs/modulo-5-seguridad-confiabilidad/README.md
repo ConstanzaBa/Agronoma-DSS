@@ -2,385 +2,475 @@
 
 ## Introducción
 
-Agrónoma es un sistema distribuido que procesa información de usuarios, establecimientos, sensores, silos, cotizaciones y alertas.
+Agrónoma es un sistema distribuido que procesa información de usuarios, cuentas, establecimientos, lotes, sensores, silos, cotizaciones y alertas. Sus componentes se comunican mediante APIs REST y, para determinados procesos, mediante eventos.
 
-Al existir varios servicios comunicándose mediante la red, la seguridad no depende únicamente del inicio de sesión. También es necesario proteger la comunicación entre componentes, controlar el acceso a los recursos, limitar solicitudes, validar mensajes y definir cómo debe comportarse el sistema cuando falla alguna dependencia.
+Al existir varios servicios y bases de datos independientes, la seguridad no depende únicamente del inicio de sesión. También es necesario proteger las comunicaciones, controlar el acceso a los recursos, validar los datos intercambiados y definir cómo responde el sistema cuando una dependencia falla.
 
-La estrategia de Agrónoma contempla:
+La confiabilidad tampoco significa que todos los componentes estén siempre disponibles ni que cada evento llegue necesariamente a destino. Consiste en reducir fallos evitables, limitar su propagación, conservar información recuperable y hacer explícitas las condiciones en las que una operación puede completarse.
 
-- confidencialidad de la información;
-- integridad de datos y mensajes;
-- disponibilidad controlada;
-- autenticación centralizada;
-- autorización por cuenta, rol y establecimiento;
-- aislamiento entre cuentas;
-- protección del acceso interno;
-- prevención de abuso;
-- detección de fallos;
-- degradación controlada;
-- idempotencia;
-- consistencia eventual.
+La estrategia de seguridad y confiabilidad incluye mecanismos implementados, otros aplicados parcialmente y conceptos que no forman parte de la arquitectura actual. Esta distinción es importante: la presencia de una técnica en la teoría no demuestra por sí sola que Agrónoma la implemente.
 
-## Principios de seguridad
+## Confidencialidad
 
-### Confidencialidad
+La confidencialidad busca que la información solo sea accesible para identidades y componentes autorizados. Incluye la protección de credenciales, tokens, comunicaciones y datos pertenecientes a distintas cuentas.
 
-La confidencialidad busca impedir que la información pueda ser leída por componentes o usuarios no autorizados.
+**Aplicación en Agrónoma: implementada, con límites conocidos.**
 
-En producción, la comunicación pública se realiza mediante HTTPS.
+- El acceso público al sistema utiliza HTTPS.
+- Auth almacena las contraseñas mediante hash.
+- Los tokens de acceso se guardan como huellas SHA-256, no como valores reutilizables en claro.
+- Los códigos de estancia se almacenan mediante HMAC-SHA256 protegido con `APP_KEY`; el código original se muestra una sola vez al generarse.
+- Los secretos de comunicación interna y las credenciales de proveedores se configuran fuera del código, mediante variables de entorno.
+- Los servicios mantienen bases independientes y utilizan identificadores lógicos para referirse a datos pertenecientes a otros servicios.
+- El aislamiento por cuenta y, cuando corresponde, por establecimiento limita la exposición de recursos ajenos.
 
-Las contraseñas no se almacenan en texto plano. El servicio `auth` utiliza mecanismos de hash para conservarlas de forma segura, incluida la contraseña temporal generada en la contratación.
+La protección no es absoluta. El acceso a las rutas internas depende de un secreto compartido entre componentes. Además, los códigos de estancia tienen una huella protegida, pero el secreto compartido y la configuración del entorno siguen siendo elementos críticos.
 
-Los tokens de acceso tampoco se guardan directamente. El token presentado por el cliente se transforma mediante SHA-256 antes de buscarlo en la base de datos.
+## Integridad
 
-Las credenciales de las bases de datos, secretos internos y claves de proveedores externos se almacenan mediante variables de entorno y no deben incluirse en el repositorio.
+La integridad procura que los datos no sean alterados de manera indebida y que las operaciones mantengan estados coherentes, incluso ante errores, concurrencia o reintentos.
 
-### Integridad
+**Aplicación en Agrónoma: implementada en operaciones concretas.**
 
-La integridad protege la información frente a modificaciones no autorizadas o inconsistentes.
+Se utilizan:
 
-Agrónoma aplica diferentes mecanismos:
-
-- validación de datos recibidos;
-- restricciones e índices en las bases de datos;
+- validación de solicitudes;
+- restricciones e índices únicos en las bases de datos;
+- transacciones locales;
+- `lockForUpdate()` en operaciones concurrentes de stock y en otras operaciones que requieren serialización;
+- secuencias y restricciones de unicidad para lecturas de sensores;
 - claves de idempotencia;
-- identificadores únicos de eventos;
-- secuencias por dispositivo;
-- transacciones;
-- bloqueo de registros mediante `lockForUpdate()`;
-- firma HMAC para el webhook de mercado.
+- `event_id` para deduplicación de eventos;
+- HMAC para autenticar el webhook de Mercado;
+- comprobaciones de pertenencia de recursos;
+- compensaciones cuando una operación involucra más de una base de datos.
 
-Estos mecanismos permiten verificar que las operaciones recibidas son válidas y evitar que reintentos o ejecuciones simultáneas provoquen resultados incorrectos.
+La integridad también contempla errores funcionales producidos por reintentos o concurrencia, no únicamente modificaciones maliciosas. Sin embargo, no existe una transacción SQL única que abarque las bases de todos los servicios.
 
-### Disponibilidad
+## Disponibilidad
 
-La disponibilidad busca mantener accesibles las funciones del sistema o, cuando eso no sea posible, producir una respuesta controlada.
+La disponibilidad busca que el sistema pueda atender solicitudes y recuperarse de fallos. En una arquitectura distribuida, una dependencia puede dejar de responder aunque los demás componentes sigan funcionando.
 
-Agrónoma aplica:
+**Aplicación en Agrónoma: parcial.**
+
+Se utilizan:
 
 - health checks;
-- timeouts;
-- reintentos limitados exclusivamente a operaciones seguras;
+- timeouts en comunicaciones HTTP;
+- reintentos acotados;
 - rate limiting;
 - circuit breakers;
-- respuestas `503` cuando una dependencia no está disponible;
-- utilización de información almacenada cuando un proveedor externo falla;
-- procesamiento desacoplado de alertas.
+- fallbacks cuando existe información anterior válida;
+- respuestas controladas ante indisponibilidad;
+- procesamiento desacoplado mediante eventos y colas.
 
-La arquitectura no garantiza alta disponibilidad completa, ya que no implementa réplicas de bases de datos ni múltiples instancias de todos los servicios. Esta limitación se declara explícitamente.
+Estos mecanismos reducen la propagación de fallos, pero no convierten a Agrónoma en una plataforma de alta disponibilidad. El despliegue final es en cPanel, no utiliza workers permanentes y no dispone de replicación automática ni failover de las bases de negocio. Algunas tareas dependen de cron HTTP externo y de que ese mecanismo se ejecute correctamente.
 
-## Amenazas principales
+## Autenticación
 
-### Interceptación
+La autenticación determina quién realiza una solicitud. En Agrónoma está centralizada en Auth, mientras que el API Gateway consulta ese servicio antes de permitir el acceso a las rutas protegidas.
 
-Un atacante podría intentar capturar credenciales, tokens o información transmitida entre el frontend y el backend.
+**Aplicación en Agrónoma: implementada.**
 
-Las principales defensas son:
+Auth gestiona:
 
-- HTTPS en producción;
-- almacenamiento seguro de contraseñas;
-- almacenamiento del hash de los tokens;
-- secretos y credenciales fuera del código;
-- acceso a los servicios internos a través del Gateway.
+- usuarios administradores y empleados;
+- contraseñas;
+- tokens de acceso de personas;
+- tokens de dispositivos;
+- vencimiento y revocación de tokens;
+- primer ingreso;
+- perfil y cambio de contraseña;
+- recuperación de contraseña.
 
-### Suplantación
+El cliente utiliza un Bearer para acceder a las operaciones protegidas. El Gateway valida el token con Auth y construye la identidad que propaga a los servicios.
 
-Un cliente podría intentar enviar identificadores o roles falsos para acceder a información ajena.
+Los tokens de usuario tienen una vigencia de 24 horas y no existe refresh token. Los tokens de dispositivo tienen el permiso mínimo `lecturas:crear`, no vencen automáticamente y pueden revocarse o regenerarse. El Gateway aplica ese permiso para limitar los dispositivos a `POST /v1/campo/lecturas`.
 
-El API Gateway descarta las cabeceras internas que pueda enviar el cliente y genera nuevamente la identidad después de validar el token.
+No existe un registro público para crear administradores. El administrador se crea mediante la contratación. Los empleados se registran con un código de estancia generado previamente por el administrador.
 
-Entre las cabeceras internas se encuentran:
+El login limita los intentos fallidos repetidos y devuelve HTTP 429 cuando se supera el límite. También existen límites para el cambio y la recuperación de contraseña.
+
+## Contratación y primer ingreso
+
+La contratación de Agrónoma es académica y no incorpora una pasarela de pago real. Sí forman parte del sistema la creación del administrador, la coordinación con Campo y el proceso de primer ingreso.
+
+Durante la contratación:
+
+1. Auth crea al administrador con primer ingreso pendiente.
+2. Se genera una contraseña temporal y se almacena mediante hash.
+3. Auth coordina con Campo la creación de la cuenta y la asociación lógica del administrador.
+4. Campo devuelve el identificador de la cuenta.
+5. Auth confirma su operación local y envía el correo de bienvenida.
+6. Si el envío falla, Auth elimina el usuario creado y solicita la compensación de la cuenta en Campo; la operación responde con indisponibilidad.
+7. El administrador debe completar el primer ingreso con una contraseña distinta de la temporal.
+
+Mientras el primer ingreso permanece pendiente, el Gateway limita las operaciones disponibles mediante una lista de rutas permitidas. El cambio de contraseña y el primer ingreso también revocan las sesiones que corresponda.
+
+La contratación requiere un transporte de correo real: si el mailer está configurado para escribir en logs o en memoria (`log` o `array`), la operación se rechaza para no exponer la contraseña temporal fuera del envío previsto.
+
+## Registro de empleados
+
+Los empleados se incorporan mediante un código generado por el administrador para una estancia de la cuenta.
+
+El código es aleatorio, de un solo uso, tiene vencimiento y puede revocarse. Campo guarda su huella protegida y determina a partir de él la cuenta y la estancia correspondientes. El código en claro se muestra únicamente al crearlo.
+
+El cliente no puede elegir libremente `cuenta_id` ni asociarse a otra estancia mediante el cuerpo de la solicitud. El registro no permite crear usuarios con rol `admin`.
+
+Auth crea la identidad y coordina con Campo su incorporación. Si la coordinación falla, se aplican rollback local y compensaciones según el punto alcanzado. La compensación de un registro devuelve el código a estado activo y es idempotente.
+
+## Autenticación y autorización
+
+La autenticación determina quién realiza una solicitud. La autorización determina qué recursos y operaciones puede utilizar esa identidad.
+
+**Aplicación en Agrónoma: implementada, distribuida entre Gateway y servicios.**
+
+La autorización depende del tipo de identidad, rol, cuenta, estancia, pertenencia del recurso y restricciones propias de cada ruta. Un token válido no concede acceso general al sistema.
+
+### Administradores
+
+El administrador está asociado a una cuenta y puede operar sobre los recursos permitidos de esa cuenta. No queda limitado a una única estancia. Campo es el dueño de la cuenta, del plan, de los límites y de las estancias.
+
+### Empleados
+
+Los empleados pertenecen a la cuenta que los incorporó y quedan asociados a una estancia. Sus operaciones se restringen a los recursos de esa estancia y a las operaciones habilitadas para empleados.
+
+Los roles funcionales (`productor`, `ingeniero_agronomo`, `asesor_tecnico`, `contratista` y `otro`) se registran, pero no establecen una matriz de permisos diferenciada en Campo: las reglas actuales distinguen principalmente entre administrador y empleado.
+
+### Dispositivos
+
+Los dispositivos utilizan tokens específicos con permiso `lecturas:crear`. El Gateway solo permite con ellos la operación de recepción de lecturas. Campo obtiene desde su propia base el dispositivo, el lote, la estancia y la cuenta; no confía en una cuenta o estancia elegida por el dispositivo.
+
+El token de dispositivo no vence, pero puede revocarse y regenerarse. Campo solicita a Auth la revocación de los tokens de los sensores al eliminar un lote o dar de baja una estancia.
+
+## Aislamiento de recursos
+
+La cuenta es la principal unidad de aislamiento de Agrónoma. Cada servicio aplica el aislamiento sobre los datos de los que es propietario.
+
+Campo es la autoridad de contexto: determina desde su propia persistencia la cuenta, el rol y la estancia de una persona. El Gateway consulta ese contexto para las rutas de Silos, Mercado y Alertas, y lo propaga mediante cabeceras internas construidas por él.
+
+Silos, Mercado y Alertas utilizan las cabeceras de contexto recibidas para limitar las consultas. Campo, en cambio, vuelve a resolver el contexto desde su base a partir de `X-Usuario-Id`; no confía en `X-Cuenta-Id`, `X-Usuario-Rol` ni `X-Establecimiento-Id` para sus rutas propias.
+
+Cuando un usuario intenta acceder a un recurso que no pertenece a su contexto, los servicios pueden responder como si el recurso no existiera (HTTP 404), evitando revelar información sobre recursos ajenos. La revocación de personas puede tardar hasta 60 segundos en reflejarse en la caché de validación del Gateway; Campo vuelve a comprobar el contexto en cada petición a sus propias rutas.
+
+## Protección frente a suplantación de contexto
+
+Las cabeceras internas enviadas originalmente por el cliente no se consideran confiables.
+
+Después de validar el token y, cuando corresponde, consultar el contexto en Campo, el Gateway construye las cabeceras que envía a los servicios, entre ellas:
 
 - `X-Usuario-Id`;
 - `X-Cuenta-Id`;
 - `X-Usuario-Rol`;
-- `X-Establecimiento-Id`, cuando corresponde;
+- `X-Establecimiento-Id`;
 - `X-Autenticable-Tipo`;
 - `X-Autenticable-Id`;
-- `X-Request-Id`.
+- `X-Request-Id`;
+- `X-Gateway-Secret`.
 
-Los servicios internos verifican además un secreto compartido mediante `X-Gateway-Secret`.
+El Gateway no copia las cabeceras `X-*` del cliente. De esta forma, un cliente no puede obtener permisos adicionales simplemente enviando un rol, una cuenta o una estancia diferente.
 
-De esta forma, un cliente no puede obtener permisos adicionales ni elegir su cuenta o establecimiento simplemente enviando cabeceras de identidad propias.
-
-### Denegación de servicio
-
-Un usuario o proceso automatizado podría realizar una cantidad excesiva de solicitudes.
-
-El Gateway aplica rate limiting diferenciado según el tipo de operación.
-
-Las rutas públicas de autenticación utilizan un límite más restrictivo para dificultar intentos repetidos de acceso, mientras que las operaciones autenticadas tienen un límite configurable por usuario o dispositivo.
-
-Cuando se supera el límite, el sistema devuelve HTTP `429` e informa el tiempo de espera cuando corresponde.
-
-## Autenticación
-
-La autenticación se encuentra centralizada en el servicio `auth`.
-
-Este servicio gestiona:
-
-- usuarios;
-- roles;
-- tokens de acceso;
-- validez y vencimiento de tokens;
-- activación o desactivación de usuarios;
-- identidad de dispositivos cuando corresponde.
-
-El frontend envía el token mediante:
-
-`Authorization: Bearer TOKEN`
-
-El API Gateway valida la identidad antes de reenviar la solicitud hacia los servicios internos.
-
-Las rutas de contratación simulada, inicio de sesión y registro de empleados mediante código son públicas. Las operaciones protegidas requieren un token válido.
-
-No existe registro público para administradores. El rol `admin` solo se crea mediante una contratación y no puede obtenerse en el registro público.
-
-## Contratación simulada y primer ingreso
-
-La contratación es simulada (proyecto académico, sin pasarela de pago real). Desde el punto de vista de la seguridad:
-
-- la contraseña temporal del administrador se genera de forma aleatoria y se almacena únicamente mediante hash;
-- el correo con las credenciales iniciales es simulado y no debe presentarse como un servicio de email real;
-- la bandeja demo está desactivada por defecto y se habilita con `DEMO_CORREO_SIMULADO=true` en `auth`; cuando se habilita, utiliza un token aleatorio de lectura que no se conserva en texto plano;
-- si falla la coordinación entre `auth` y `campo`, el rollback/compensación evita administradores o cuentas huérfanas.
-
-El administrador nace con `primer_ingreso_pendiente = true`. Al completar el primer ingreso, la contraseña temporal deja de servir, la nueva contraseña queda almacenada mediante hash y el rol sigue siendo `admin`. Desde "Mi perfil" no se modifican libremente campos estructurales como rol, cuenta, estado de primer ingreso o identificadores.
-
-## Registro de empleados
-
-El registro de empleados es público pero está condicionado por un código generado por el administrador para un establecimiento de su propia cuenta. `campo` valida el código y vincula al empleado con la cuenta y el establecimiento correspondientes.
-
-El cliente no decide `cuenta_id` ni puede asignarse un establecimiento distinto: ambos salen del código. El registro solo admite los roles `productor`, `ingeniero_agronomo`, `asesor_tecnico`, `contratista` y `otro`; `admin` es rechazado.
-
-El usuario se inserta en una transacción local que solo se confirma si `campo` confirma empleado y asignación y consume el código. Si `campo` falla hay rollback; si el resultado es incierto se compensa en `campo`, dejando el código nuevamente activo. La baja lógica de un empleado desactiva primero el usuario en `auth` y luego lo da de baja en `campo`; los administradores no se desactivan por esta vía.
-
-## Autorización
-
-Autenticar determina quién realiza una solicitud. Autorizar determina qué operaciones puede realizar.
-
-Agrónoma aplica autorización mediante:
-
-- roles;
-- restricciones de rutas;
-- permisos asociados al tipo de identidad;
-- filtrado de recursos por cuenta y, para empleados, por establecimiento;
-- validación de pertenencia de los recursos;
-- ocultación de recursos pertenecientes a otras cuentas o establecimientos.
-
-Un usuario que intenta acceder a un recurso ajeno recibe una respuesta equivalente a recurso inexistente. Esto evita revelar que el recurso existe y pertenece a otra persona.
-
-### Administrador y empleado
-
-El filtrado exclusivo por `usuario_id` ya no es suficiente, porque una misma cuenta puede tener un administrador y varios empleados.
-
-- El administrador accede a los recursos de su cuenta, sin estar limitado a un único establecimiento, y puede realizar las operaciones administrativas (por ejemplo, crear o editar silos, generar códigos y gestionar empleados), además de consultar los supuestos, el margen y el índice de venta de Mercado y gestionar los objetivos de precio de Alertas.
-- El empleado solo opera sobre los recursos permitidos de su establecimiento y no puede realizar operaciones reservadas al administrador.
-
-Los servicios no confían en un `cuenta_id` enviado por el cliente. Por ejemplo, antes de crear o editar un silo, `silos` puede validar con `campo` que el establecimiento pertenece a la cuenta correspondiente.
-
-Los tokens utilizados por sensores se limitan a las operaciones necesarias para enviar lecturas y no otorgan acceso general al resto del sistema.
+Campo utiliza `X-Autenticable-Tipo` y `X-Autenticable-Id` únicamente para identificar al dispositivo que envía una lectura. Para las rutas de personas resuelve el contexto desde su propia base.
 
 ## Protección de servicios internos
 
-Los servicios de dominio no deben exponerse como si fueran APIs públicas independientes.
+Los endpoints `/interno/*` están destinados a la coordinación entre componentes y no deben exponerse a clientes finales.
 
-Las solicitudes internas requieren `X-Gateway-Secret`.
+El Gateway bloquea el acceso a esas rutas a través de su proxy público. Las llamadas internas utilizan `X-Gateway-Secret`, comparado de forma segura, para comprobar que proceden de un componente que conoce el secreto. Los servicios fallan de forma cerrada cuando el secreto falta o no coincide.
 
-Si el secreto no está presente o no coincide con el configurado, el servicio devuelve:
+El `X-Request-Id` recibido por un servicio solo se adopta si la solicitud presenta el secreto válido y el identificador tiene un formato aceptado.
 
-- estado HTTP `403`;
-- código `acceso_directo`.
+El secreto se configura mediante variables de entorno y no debe publicarse en el repositorio ni en documentación. Agrónoma utiliza un secreto compartido entre componentes: esto simplifica la coordinación, pero amplía el impacto potencial si se compromete.
 
-El secreto utilizado en producción debe almacenarse mediante variables de entorno y no debe publicarse en el repositorio ni en la documentación.
+## Rate limiting
 
-Las rutas `/interno/*` están destinadas a la coordinación entre servicios (por ejemplo, obtener el contexto de un usuario o comprobar la pertenencia de un recurso). No forman parte de la API pública para el frontend y el Gateway impide su exposición pública.
+El rate limiting limita la cantidad de solicitudes que puede realizar un origen o una identidad durante un intervalo. Su objetivo es reducir abusos, intentos automatizados y consumo excesivo de recursos.
+
+**Aplicación en Agrónoma: implementada en puntos concretos.**
+
+El Gateway aplica límites diferenciados:
+
+- rutas públicas de login, registro y contratación: límite por IP;
+- operaciones autenticadas: límite por persona o dispositivo;
+- determinados intentos de autenticación fallida: límite adicional por IP.
+
+Auth también limita los intentos de login, cambio de contraseña y solicitudes de recuperación. Mercado aplica un límite por IP al webhook externo.
+
+Cuando se supera un límite, la solicitud se rechaza con HTTP 429 y puede incluir `Retry-After`.
+
+Estos límites operan en la capa de aplicación. No sustituyen las defensas de infraestructura frente a ataques volumétricos. Además, los contadores dependen de la caché configurada; en el despliegue actual con caché de archivos su alcance es local al servidor.
 
 ## Seguridad del webhook
 
-El webhook del servicio `mercado` se protege mediante una firma HMAC.
+Un webhook permite que un sistema externo inicie una comunicación con Agrónoma. Como no existe una sesión de usuario ni un Bearer convencional, es necesario autenticar el mensaje de otra manera.
 
-La firma permite comprobar que el contenido recibido fue generado por una fuente que conoce el secreto compartido y que el mensaje no fue modificado durante el envío.
+**Aplicación en Agrónoma: implementada en Mercado.**
 
-El webhook no se expone mediante las rutas convencionales del Gateway. El proveedor se comunica directamente con el endpoint específico de `mercado`.
+El endpoint `POST /api/v1/webhooks/cotizaciones` utiliza:
 
-## Validación y formato de errores
+- HMAC-SHA256 sobre el cuerpo crudo de la solicitud;
+- la firma enviada en `X-Firma`;
+- un secreto específico configurado fuera del código;
+- un `timestamp` dentro del cuerpo firmado y una ventana temporal;
+- un límite de solicitudes por IP;
+- validación de fecha, precio y cultivo;
+- `event_id` para reconocer reenvíos.
 
-Los servicios validan el contenido de las solicitudes antes de procesarlo.
+La firma se verifica antes de interpretar el JSON. La comparación se realiza de forma segura. El webhook no utiliza autenticación Bearer y no pasa por el Gateway.
 
-Los errores utilizan una estructura común con campos como:
+La firma permite comprobar que el contenido fue generado por alguien que conoce el secreto y que no fue modificado. La ventana temporal limita la reutilización tardía de mensajes y la deduplicación evita procesar dos veces un mismo `event_id`. No existe una lista de IP autorizadas para el webhook.
+
+## Validación y errores
+
+Los servicios validan las solicitudes antes de utilizar la información recibida. La validación comprueba tipos, formatos, rangos y reglas de negocio, además de las condiciones de pertenencia y autorización que correspondan.
+
+Los errores controlados suelen mantener una estructura común con información como:
 
 - `codigo`;
 - `mensaje`;
 - `detalles`.
 
-La estandarización permite que el frontend interprete de forma uniforme errores de autenticación, autorización, validación, inexistencia de recursos y fallos de servicios.
+No todos los errores tienen necesariamente esa estructura: las excepciones no controladas y algunos errores de método pueden conservar el formato de Laravel.
 
-En producción, las respuestas no deben revelar trazas internas, contraseñas, secretos, consultas SQL ni detalles sensibles de configuración. Para ello se utiliza `APP_DEBUG=false`.
+En producción se utiliza `APP_DEBUG=false` para evitar exponer información interna innecesaria. Las respuestas y los logs no deben incluir contraseñas, secretos, tokens completos, consultas SQL ni valores sensibles de configuración.
 
 ## Idempotencia
 
-Las redes y colas pueden provocar reintentos. Por ello, el sistema no debe asumir que cada solicitud o evento será recibido una sola vez.
+La idempotencia permite que una misma operación pueda recibirse más de una vez sin repetir su efecto funcional. Es especialmente importante cuando una comunicación falla y el emisor no sabe si el receptor llegó a procesar la solicitud.
 
-Agrónoma utiliza:
+**Aplicación en Agrónoma: implementada en operaciones concretas; no es una garantía global de todas las APIs.**
 
-- `clave_idempotencia` en operaciones críticas;
-- `event_id` para reconocer eventos ya procesados;
-- índice único compuesto por `dispositivo_id` y `secuencia` para las lecturas;
-- control por contenido en aquellos recursos donde no existe una clave específica.
+| Operación | Mecanismo |
+| --- | --- |
+| Lecturas de sensores en Campo | Unicidad por `(dispositivo_id, secuencia)` |
+| Registros de lluvia en Campo | `clave_idempotencia` |
+| Movimientos y anulaciones de Silos | `clave_idempotencia` UUID, restricción `UNIQUE` y comparación de la operación |
+| Cálculo del índice de venta en Mercado | `clave_idempotencia` por cuenta |
+| Webhook de Mercado | `event_id` con registro atómico |
+| Eventos de la outbox | El mismo `event_id` en cada intento de entrega |
+| Eventos procesados por Alertas | `event_id` único en `eventos_procesados` |
 
-La idempotencia evita duplicar movimientos, lecturas, alertas y otros efectos cuando una operación es reenviada.
+La idempotencia evita repetir el efecto de una operación ya reconocida. No garantiza que una solicitud o evento llegue a destino, ni significa que todos los endpoints acepten reintentos indistintamente.
 
-## Health checks y detección de fallos
+## Concurrencia
 
-El Gateway y los servicios `campo`, `silos`, `mercado` y `alertas` exponen rutas de salud (`/health/live` y `/health/ready`) que permiten comprobar su estado.
+La concurrencia aparece cuando dos o más operaciones intentan modificar simultáneamente un mismo recurso. Sin coordinación, ambas podrían leer el mismo estado inicial y producir un resultado inválido.
 
-Se diferencian dos conceptos:
+**Aplicación en Agrónoma: implementada en operaciones específicas.**
+
+Silos protege los movimientos de stock mediante una transacción y `lockForUpdate()` sobre la fila del silo. El bloqueo se obtiene antes de calcular el stock y validar la operación. De esta manera, dos salidas simultáneas sobre el mismo silo se serializan: la segunda calcula el stock después de que la primera haya terminado.
+
+El bloqueo también se utiliza en edición, baja, anulación y medición. La protección se limita al recurso y a las operaciones en las que el código aplica ese mecanismo; no es un bloqueo distribuido general entre microservicios.
+
+Campo también utiliza transacciones y bloqueos en operaciones concretas, como el control de cupos y la recepción de lecturas. No debe inferirse que toda escritura de Agrónoma está protegida por `lockForUpdate()`.
+
+## Health checks
+
+Los health checks permiten consultar el estado básico de una aplicación sin ejecutar una operación de negocio.
+
+**Aplicación en Agrónoma: implementada, con alcances diferentes según el componente.**
 
 ### Liveness
 
-Indica si el proceso del servicio está activo.
+`GET /health/live`
+
+Indica que la aplicación está respondiendo. En los servicios documentados devuelve una respuesta positiva sin comprobar todas las dependencias.
 
 ### Readiness
 
-Indica si el servicio se encuentra preparado para atender operaciones y utilizar las dependencias necesarias.
+`GET /health/ready`
 
-Un servicio puede estar activo pero no listo, por ejemplo, si no puede conectarse a su base de datos.
+Comprueba condiciones básicas para atender operaciones. En los servicios de dominio normalmente verifica la conexión con su propia base de datos. En Alertas también informa sobre trabajos pendientes y fallidos, aunque estos contadores no hacen que por sí solos la respuesta deje de estar lista. El Gateway comprueba su configuración necesaria, no la disponibilidad de todos los servicios.
 
-Para que los health checks permitan detectar fallos, deben ser consultados periódicamente por un servicio externo de monitorización.
+Un servicio puede estar vivo y, sin embargo, no encontrarse listo para trabajar correctamente. Los health checks no comprueban necesariamente todas las APIs externas, RabbitMQ ni todos los caminos funcionales.
 
-## Timeouts y reintentos
+## Timeouts
 
-Las comunicaciones distribuidas no deben esperar indefinidamente.
+Un timeout establece cuánto tiempo puede esperar una operación una respuesta de otra aplicación. Evita que una solicitud permanezca bloqueada indefinidamente ante una dependencia que no responde.
 
-El Gateway utiliza tiempos máximos de espera al comunicarse con los servicios.
+**Aplicación en Agrónoma: implementada.**
 
-Los reintentos se limitan a operaciones `GET`, porque normalmente son operaciones de lectura. Las operaciones `POST` no se reintentan automáticamente porque podrían producir efectos duplicados si el receptor procesó la solicitud aunque la respuesta no haya llegado correctamente.
+Las comunicaciones HTTP entre servicios y proveedores tienen límites de tiempo. Por ejemplo, el Gateway utiliza timeouts diferenciados para Auth, Campo, Silos, Mercado y Alertas; las llamadas de Silos y Mercado a Campo y Silos también tienen límites definidos. Auth, Campo y Alertas establecen sus propios timeouts en las llamadas internas y externas.
 
-Las operaciones de escritura se protegen mediante idempotencia cuando corresponde.
+El valor depende de la operación: no existe un único timeout global para toda Agrónoma. Algunos límites del Gateway están definidos en el código y no se configuran por entorno.
+
+La expiración del timeout no demuestra que el servicio remoto no haya ejecutado la operación. Puede haberse producido el efecto y haberse perdido o retrasado solamente la respuesta. Por este motivo, los reintentos de operaciones con efectos deben tratarse con especial cuidado.
+
+## Reintentos
+
+Los reintentos permiten volver a intentar una comunicación cuando el fallo parece transitorio. Deben tener límites y condiciones claras para no multiplicar solicitudes ni repetir efectos.
+
+**Aplicación en Agrónoma: parcial y condicionada al tipo de operación.**
+
+El Gateway reintenta determinadas solicitudes `GET` ante fallos de conexión o respuestas 5xx sin `codigo`, pero no reintenta después de agotar un timeout. No reintenta automáticamente escrituras (`POST`, `PUT`, `PATCH`, `DELETE`), ni flujos como validación de token, resolución de contexto, resumen o SSE.
+
+En las escrituras, la decisión de repetir corresponde al cliente o al mecanismo específico del servicio. Cuando la operación admite repetición, se utiliza idempotencia si está implementada.
+
+En las outbox, los productores reintentan la entrega de eventos con backoff y un máximo configurado (ocho intentos por defecto). Los rechazos HTTP 400/422 se consideran definitivos. Los eventos que alcanzan el estado `fallido` no se reencolan automáticamente en todos los productores; la recuperación es manual mediante los endpoints internos que la contemplan.
 
 ## Circuit breaker
 
-El Gateway protege la comunicación con cada servicio mediante un circuit breaker.
+El circuit breaker evita insistir continuamente sobre una dependencia que está fallando. Puede abrir el circuito durante un período y permitir luego una llamada de prueba.
 
-El circuito puede encontrarse en tres estados:
+**Aplicación en Agrónoma: implementada en el Gateway y en determinadas integraciones de Mercado.**
 
-- cerrado;
-- abierto;
-- semiabierto.
+Los estados conceptuales son:
 
-Mientras está cerrado, las solicitudes se procesan normalmente.
+- **Cerrado:** las solicitudes se procesan normalmente y se contabilizan los fallos según la política.
+- **Abierto:** se rechazan temporalmente nuevas llamadas a la dependencia.
+- **Semiabierto:** se permite una llamada de prueba para comprobar si la dependencia se recuperó.
 
-Después de varios fallos consecutivos, el circuito se abre y las solicitudes hacia el servicio afectado fallan rápidamente, evitando acumular esperas y propagar el problema.
+El Gateway mantiene circuit breakers por servicio y para las rutas públicas de Auth. En su política, cinco fallos consecutivos abren el circuito durante 30 segundos. La clasificación de respuestas importa: los 5xx sin `codigo` cuentan como fallo, mientras que los errores controlados con `codigo` se propagan sin incrementar el contador.
 
-Después del tiempo configurado, se permite una solicitud de prueba. Si funciona, el circuito vuelve a cerrarse. Si falla, permanece abierto.
+Mercado mantiene circuit breakers en llamadas a Campo, Silos, proveedores, RabbitMQ y Alertas; sus umbrales y períodos dependen de cada integración. No existe un único circuito global que proteja todas las comunicaciones de Agrónoma.
 
-## Consistencia eventual
+## Fallback y degradación controlada
 
-Algunas operaciones del sistema no reflejan un cambio en todos los componentes de manera instantánea.
+Un fallback ofrece una alternativa cuando una dependencia no está disponible. Solo es correcto si la alternativa contiene información válida y se comunica al consumidor que puede estar desactualizada o incompleta.
 
-Agrónoma presenta consistencia eventual en casos como:
+**Aplicación en Agrónoma: implementada en algunos flujos y no aplicable a otros.**
 
-- validación de tokens almacenada temporalmente en caché;
-- eventos procesados posteriormente por `alertas`;
-- correos enviados mediante trabajos asíncronos;
-- actualización y reutilización temporal de datos externos.
+### Clima en Campo
 
-La consistencia eventual se utiliza únicamente cuando la operación no necesita que todos los componentes confirmen el cambio dentro de la misma solicitud.
+Si Open-Meteo no está disponible y Campo conserva información anterior, puede devolver ese dato indicando que está desactualizado. Si no existe información previa, devuelve `503 clima_no_disponible`.
 
-## Gestión de alertas
+### Precios en Mercado
 
-El servicio `alertas` procesa los eventos y evita generar duplicados innecesarios.
+Mercado conserva las cotizaciones en su base de datos. Cuando un proveedor falla, puede servir el último dato disponible e indicar `desactualizada: true`. La base funciona como almacenamiento y respaldo; no existe una caché general de respuestas de precios. Si no hay ningún dato previo, puede responder `404 sin_datos`.
 
-Los eventos ya procesados se registran mediante su `event_id`.
+### Catálogo de cultivos en Mercado
 
-También se controla la existencia de alertas activas del mismo tipo y entidad. Si un nuevo evento representa una gravedad mayor, la alerta existente puede aumentar su severidad en lugar de generar otra alerta equivalente.
+Mercado mantiene una caché temporal del catálogo de Campo y una última copia válida. Si Campo no responde, puede utilizar esa copia cuando existe. Sin una copia válida, la operación que necesita el catálogo falla con `503`.
 
-Los correos se procesan fuera del camino principal de la solicitud para evitar que una demora del proveedor de correo detenga la operación que originó la alerta.
+### Resumen del Gateway
 
-## Degradación controlada
+`GET /v1/resumen` consulta Campo, Silos y Alertas en paralelo. Si una fuente falla o devuelve una respuesta inválida, conserva los bloques disponibles, marca `parcial` y describe la omisión. No incluye Mercado.
 
-Cuando una dependencia externa falla, el sistema intenta conservar la funcionalidad que todavía puede ofrecer.
+### Dependencias indispensables
 
-### Fallo del proveedor meteorológico
+Cuando una operación necesita obligatoriamente información que no puede obtener y no existe una alternativa válida, devuelve un error. Por ejemplo, Mercado no calcula el índice de venta si no puede obtener el resumen del silo correspondiente. No se generan precios, stocks ni mediciones ficticias para sustituir datos ausentes.
 
-Si Open-Meteo no responde y existe información previamente almacenada, `campo` devuelve el último registro disponible marcado como desactualizado.
+## Compensaciones
 
-### Fallo de un servicio interno
+Una transacción SQL garantiza atomicidad dentro de una misma base de datos. Sin embargo, Auth y Campo mantienen persistencias independientes; por eso una operación que atraviesa ambos servicios no puede depender de una única transacción SQL distribuida.
 
-El Gateway devuelve un error controlado con estado `503` cuando el servicio necesario no está disponible.
+**Aplicación en Agrónoma: implementada mediante rollback local y compensaciones de mejor esfuerzo.**
 
-### Fallo de silos durante un cálculo comercial
+### Contratación
 
-Si `mercado` no puede obtener la información necesaria desde `silos`, el índice que depende de esa información no debe calcularse utilizando datos inventados.
+Auth crea al administrador y coordina con Campo la creación de la cuenta. Si el correo de bienvenida falla después de la creación, Auth elimina el usuario local y solicita a Campo eliminar la cuenta, siempre que Campo permita esa compensación. La compensación no equivale a una transacción distribuida y puede fallar si la cuenta ya tiene recursos asociados.
 
-### Fallo en la coordinación Auth–Campo durante la contratación
+### Registro de empleados
 
-Si falla la creación de la cuenta en `campo` o el vínculo posterior con el administrador, los mecanismos de rollback/compensación evitan dejar administradores o cuentas huérfanas.
+Auth crea la identidad y Campo valida el código y mantiene la relación del empleado con la cuenta y la estancia. Si Campo no confirma la operación, Auth revierte su transacción local. Cuando corresponde, se ejecuta la compensación de Campo, que elimina el registro y devuelve el código a estado activo.
 
-### Fallo en el registro de un empleado
+### Altas y bajas coordinadas
 
-Si `campo` no confirma el registro, `auth` revierte la transacción local; ante un resultado incierto, se compensa en `campo` y el código vuelve a quedar activo.
+Campo también coordina con Auth la emisión o revocación de tokens de dispositivos y la desactivación de usuarios. En algunas bajas, Campo exige que Auth confirme primero; si no lo hace, la operación se detiene sin modificar los datos locales. En flujos que abarcan varias personas o recursos pueden existir fallos parciales que requieren reintentar o revisar el estado.
 
-### Fallo del procesamiento de alertas
+Las compensaciones permiten recuperar determinados fallos distribuidos sin compartir una transacción entre bases. No garantizan revertir cualquier operación ni sustituyen una revisión del estado cuando el resultado es incierto.
 
-La operación que genera el evento mantiene separada su responsabilidad principal del procesamiento posterior de la alerta.
+## Confiabilidad de eventos
 
-Cuando corresponde, los trabajos fallidos pueden registrarse para facilitar su diagnóstico y posterior revisión.
+Campo, Silos y Mercado producen eventos que posteriormente procesa Alertas. Los eventos permiten separar la operación que genera un cambio del procesamiento posterior que puede originar una alerta o una notificación.
 
-## Replicación
+**Aplicación en Agrónoma: implementada mediante Transactional Outbox, RabbitMQ y respaldo HTTP, con garantías limitadas.**
 
-La implementación actual no utiliza replicación activa ni pasiva de las bases de datos.
+Cada productor registra el evento en su tabla `eventos_salida` dentro de la misma transacción que el cambio de negocio correspondiente. De esta forma, el cambio y el registro del evento se confirman o revierten juntos en la base de ese productor.
 
-Cada servicio mantiene una única base MySQL.
+Luego se intenta entregar el evento mediante RabbitMQ (exchange `agrotech.eventos`). Si RabbitMQ falla, no enruta el mensaje o el circuito está abierto, se utiliza como respaldo un endpoint HTTP interno de Alertas. Los productores conservan el mismo `event_id` en los distintos intentos y aplican backoff. El máximo habitual es de ocho intentos; los rechazos 400/422 se consideran definitivos. Los eventos `fallido` requieren recuperación manual donde el servicio ofrece esa posibilidad.
 
-### Replicación activa
+Alertas recibe los eventos por RabbitMQ o por `POST /api/v1/interno/eventos`. Ambas vías convergen en la cola Laravel almacenada en la tabla `jobs` y en el job `ProcesarEvento`. Alertas valida el contrato, normaliza el evento, deduplica por `event_id`, controla el orden por entidad y aplica las reglas de generación, escalado u omisión de alertas.
 
-Varias réplicas podrían procesar solicitudes y mantener copias coordinadas del estado.
+Alertas utiliza `eventos_procesados.event_id` con restricción única y registra el avance de orden junto con los cambios de alerta en una transacción. Los eventos anteriores al último aplicado para su entidad se descartan como obsoletos. Los trabajos Laravel tienen tres intentos con esperas de 10, 60 y 300 segundos; los fallos definitivos quedan en `failed_jobs`.
 
-### Replicación pasiva
+Es importante distinguir las garantías de cada tramo:
 
-Una instancia primaria procesaría las operaciones y transferiría el estado hacia una réplica de respaldo.
+- El registro en la outbox es atómico con el cambio de negocio local.
+- Los productores realizan intentos de entrega con el mismo `event_id`; esto permite deduplicar, pero no garantiza entrega final.
+- En la vía HTTP, una respuesta `202` de Alertas significa que el trabajo fue incorporado a la tabla `jobs`; no significa que la alerta ya haya sido procesada.
+- En la vía RabbitMQ, `routed:true` indica que el broker enrutó el mensaje. Alertas lo retira con `ack_requeue_false` y luego intenta guardarlo en `jobs`. Existe una ventana de pérdida entre ambos pasos: si no puede persistirlo, termina en `failed_jobs` de la conexión `rabbitmq` y no se republica automáticamente.
+- La deduplicación protege frente a reentregas, pero no sustituye el mecanismo de entrega.
+- No hay workers permanentes en el despliegue final. El despacho de outbox y el drenado de Alertas dependen de solicitudes que disparan el proceso o de cron HTTP externo. Los eventos fallidos no se reencolan automáticamente en todos los servicios.
 
-Ninguna de estas estrategias forma parte de la infraestructura actual. Por lo tanto, el sistema no debe presentarse como una solución de alta disponibilidad.
+Por estas razones, Agrónoma no debe describirse como un sistema con entrega exactamente una vez ni como un sistema de eventos con garantía absoluta de no pérdida.
 
-La replicación queda planteada como una posible evolución si el proyecto necesitara tolerar la caída completa de una base de datos o servidor.
+## Notificaciones
+
+Alertas puede enviar correos mediante trabajos separados del camino principal que originó la alerta. La decisión de generar y guardar una alerta no depende de que el proveedor de correo responda en ese mismo momento.
+
+Los trabajos se ejecutan mediante la cola Laravel de Alertas (`database`), con tres intentos y esperas de 10, 60 y 300 segundos; los fallos definitivos quedan en `failed_jobs`. El envío consulta Auth para resolver el correo del administrador y puede utilizar el destinatario de la alerta como respaldo cuando corresponde.
+
+El procesamiento de esos trabajos requiere que se ejecute un drenado. En el despliegue final no existe un worker permanente: se utiliza el mecanismo de ejecución acotada disparado por tráfico o por cron HTTP externo. Por lo tanto, no debe afirmarse que los correos se procesan continuamente en segundo plano.
+
+## Consistencia entre componentes
+
+En un sistema distribuido, no todos los cambios se reflejan simultáneamente en todos los componentes. La consistencia eventual describe una situación en la que las réplicas o consumidores pueden observar estados diferentes durante un período, pero convergen cuando la propagación pendiente se completa.
+
+**Aplicación en Agrónoma: parcial y condicionada.**
+
+La separación de bases y el procesamiento asíncrono hacen que ciertos cambios se observen después en otros servicios. Por ejemplo, una lectura puede quedar guardada en Campo y su evento procesarse posteriormente en Alertas. Las cachés y los datos externos también pueden quedar temporalmente desactualizados.
+
+Sin embargo, la convergencia no está garantizada en todos los casos: pueden agotarse los intentos, existir eventos `fallido`, producirse la ventana de pérdida en el consumo RabbitMQ→`jobs` o no ejecutarse el cron HTTP. Por eso es correcto hablar de propagación asíncrona y consistencia eventual condicionada, no de convergencia automática garantizada.
 
 ## Trazabilidad
 
-El Gateway genera un `X-Request-Id` para cada petición.
+La trazabilidad permite relacionar solicitudes y operaciones para investigar errores. En Agrónoma se utiliza `X-Request-Id`.
 
-Este identificador se propaga durante el procesamiento y se incorpora a los registros del sistema.
+El Gateway genera un identificador nuevo para cada solicitud, lo registra en sus logs, lo devuelve en la respuesta y lo propaga a los servicios llamados. Los servicios internos solo adoptan un identificador recibido cuando la solicitud incluye el secreto válido y el formato es aceptado; de lo contrario generan uno propio.
 
-La trazabilidad permite relacionar una solicitud externa con las operaciones realizadas por los servicios y facilita el diagnóstico de fallos distribuidos.
+El identificador se propaga en distintas llamadas HTTP internas. No se incluye en el contenido de los eventos ni viaja por RabbitMQ. Por eso la correlación puede interrumpirse al pasar del flujo HTTP al transporte asíncrono.
 
-Los logs deben registrar información suficiente para investigar un problema, pero no deben contener contraseñas, tokens completos ni secretos.
+Los logs deben aportar información suficiente para investigar errores sin registrar contraseñas, secretos, firmas, tokens completos ni otros valores sensibles.
 
-## Plan de contingencia
+## Recuperación ante fallos
 
-Ante una incidencia se debe identificar primero qué componente está fallando.
+La recuperación ante fallos comienza por identificar qué componente o dependencia dejó de responder y cuál fue el último estado confirmado de la operación.
 
-El procedimiento general contempla:
+En Agrónoma, el diagnóstico puede apoyarse en:
 
-1. consultar los health checks;
-2. identificar el servicio afectado;
-3. revisar los logs mediante `X-Request-Id`;
-4. comprobar la conexión con la base de datos;
-5. verificar variables de entorno y dependencias externas;
-6. comprobar el estado de colas o trabajos fallidos;
-7. mantener disponibles las funciones que no dependan del componente afectado;
-8. restaurar el servicio sin inventar ni modificar manualmente datos del dominio.
+- health checks;
+- logs y `X-Request-Id`;
+- estado de la base de datos correspondiente;
+- estado de proveedores externos;
+- estado de circuit breakers;
+- trabajos fallidos (`failed_jobs`);
+- eventos `pendiente` o `fallido` en `eventos_salida`;
+- endpoints internos de despacho y drenado, ejecutados mediante cron HTTP externo o recuperación manual.
 
-## Limitaciones de confiabilidad
+La recuperación debe evitar modificaciones manuales de datos de negocio sin conocer el estado real de la operación. Antes de repetir una escritura hay que determinar si el efecto pudo haberse producido y si existe una clave de idempotencia o una compensación adecuada.
 
-La implementación actual presenta limitaciones conocidas:
+## Replicación y alta disponibilidad
 
-- un único API Gateway;
-- una base MySQL por servicio sin réplicas;
-- ausencia de despliegue automático de múltiples instancias;
-- dependencia del hosting compartido;
-- dependencia de proveedores externos;
-- ausencia de consenso distribuido;
-- procesamiento de colas adaptado a las restricciones del entorno.
+La replicación mantiene copias de datos en más de un nodo y puede permitir continuidad ante la caída de una instancia. La alta disponibilidad requiere además mecanismos de detección, conmutación y operación que reduzcan el tiempo de interrupción.
 
-Estas limitaciones no impiden clasificar Agrónoma como sistema distribuido, pero sí impiden afirmar que posee alta disponibilidad total.
+**Aplicación en Agrónoma: no implementada como arquitectura de alta disponibilidad.**
+
+Cada servicio mantiene su propia base de datos independiente. El despliegue final en cPanel no utiliza replicación activa o pasiva de las bases de negocio ni failover automático entre réplicas. Tampoco se implementa un protocolo propio de heartbeats entre microservicios.
+
+Los health checks, timeouts, circuit breakers, fallbacks y mecanismos de recuperación mejoran la tolerancia a fallos parciales, pero no equivalen a redundancia de infraestructura ni garantizan continuidad ante la caída del servidor o de una base de datos.
+
+La replicación y la redundancia automática son posibilidades de evolución futura, no características actuales de Agrónoma.
+
+## Limitaciones actuales
+
+La seguridad y confiabilidad del sistema tienen límites conocidos:
+
+- se utiliza un secreto compartido para proteger comunicaciones internas; su compromiso puede afectar a varios componentes;
+- los tokens de usuario vencen a las 24 horas, pero su revocación puede tardar hasta 60 segundos en reflejarse en la caché del Gateway; para dispositivos la caché es de 5 segundos;
+- los tokens de dispositivos no vencen automáticamente, aunque son revocables y regenerables;
+- los códigos de estancia se guardan mediante HMAC-SHA256 y no en texto plano; cambiar `APP_KEY` invalida los códigos activos;
+- los contadores de rate limiting y parte del estado de circuit breakers dependen de cachés locales al servidor;
+- los health checks no verifican necesariamente todas las dependencias externas;
+- no existen réplicas automáticas de las bases ni failover;
+- el Gateway continúa siendo la puerta pública principal;
+- los reintentos del Gateway no se aplican indiscriminadamente a escrituras y nunca se realizan después de agotar un timeout;
+- la outbox no cuenta con un worker permanente: los despachos dependen del tráfico o de cron HTTP externo; los eventos `fallido` requieren recuperación manual;
+- Alertas no tiene un worker permanente en el despliegue final; el drenado de su cola depende de tráfico o cron HTTP externo;
+- en la lectura desde RabbitMQ existe una ventana entre retirar el mensaje del broker y persistir el job en `jobs`; si falla ese paso, queda en `failed_jobs` sin republicación automática;
+- la deduplicación de eventos no garantiza su entrega;
+- `X-Request-Id` no viaja dentro de los eventos ni por RabbitMQ, por lo que la trazabilidad se interrumpe en el transporte asíncrono;
+- las compensaciones entre servicios son de mejor esfuerzo y no equivalen a una transacción distribuida;
+- no todas las operaciones disponen de idempotencia ni de mecanismos de concurrencia equivalentes.
+
+Estas limitaciones forman parte del estado actual de la plataforma. Identificarlas permite explicar con precisión qué garantías ofrece Agrónoma y qué mejoras podrían evaluarse en una evolución futura, sin atribuir al sistema comportamientos que todavía no implementa.
