@@ -41,8 +41,10 @@ class DivisaController extends Controller
     {
         $request->validate(['tipo' => 'nullable|in:oficial_bna,exportador']);
 
-        $actualizador->asegurarHoy();
+        // B-13: se responde con lo persistido; el proveedor solo se espera si no hay ningún tipo de cambio guardado.
         $d = $cotizaciones->dolar(now()->toDateString(), $request->query('tipo'));
+        $actualizador->paraLectura($d !== null);
+        $d ??= $cotizaciones->dolar(now()->toDateString(), $request->query('tipo'));
 
         if (! $d) {
             return Respuesta::error('sin_datos', 'No hay tipo de cambio cargado', 404);

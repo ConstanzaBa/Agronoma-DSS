@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\CotizacionController;
 use App\Http\Controllers\DivisaController;
+use App\Http\Controllers\EventosInternoController;
 use App\Http\Controllers\IndiceVentaController;
 use App\Http\Controllers\InsumoController;
 use App\Http\Controllers\InternoController;
@@ -40,8 +41,16 @@ Route::middleware('gateway')->group(function () {
         });
     });
 
+    // Rutas internas: solo X-Gateway-Secret, sin identidad de usuario. El Gateway no las expone a los clientes.
     Route::post('/interno/actualizar-precios', [InternoController::class, 'actualizarPrecios']);
+    Route::post('/interno/despachar-eventos', [EventosInternoController::class, 'despachar']);
+
+    // Carga manual de datos globales por el sistema (operación/cron/soporte). Reutilizan los store() de siempre:
+    // misma validación y mismo resultado (fuente = manual). Las rutas públicas de arriba siguen siendo 403 dato_global.
+    Route::post('/interno/insumos', [InsumoController::class, 'store']);
+    Route::post('/interno/divisas', [DivisaController::class, 'store']);
 });
 
 // Sin X-Gateway-Secret: lo llama un tercero y se protege con la firma HMAC.
-Route::post('/webhooks/cotizaciones', [WebhookController::class, 'cotizaciones']);
+// B-06: límite de pedidos propio (no pasa por el Gateway) + ventana temporal sobre el `timestamp` firmado.
+Route::post('/webhooks/cotizaciones', [WebhookController::class, 'cotizaciones'])->middleware('limitar_webhook');

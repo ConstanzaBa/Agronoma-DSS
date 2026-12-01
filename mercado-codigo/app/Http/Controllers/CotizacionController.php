@@ -40,9 +40,12 @@ class CotizacionController extends Controller
     public function ultima(Request $request, ActualizadorMercado $actualizador, Cotizaciones $cotizaciones): JsonResponse
     {
         $request->validate(['tipo_cultivo_id' => 'required|integer|min:1']);
+        $cultivoId = (int) $request->query('tipo_cultivo_id');
 
-        $actualizador->asegurarHoy();   // actualización perezosa (sección 7.4)
-        $c = $cotizaciones->ultima((int) $request->query('tipo_cultivo_id'));
+        // B-13: se responde con lo persistido; el proveedor solo se espera si no hay ningún dato guardado.
+        $c = $cotizaciones->ultima($cultivoId);
+        $actualizador->paraLectura($c !== null);
+        $c ??= $cotizaciones->ultima($cultivoId);   // arranque en frío: la lectura pudo esperar al proveedor
 
         if (! $c) {
             Log::info('Cotización pedida sin datos', ['tipo_cultivo_id' => $request->query('tipo_cultivo_id')]);
@@ -71,7 +74,6 @@ class CotizacionController extends Controller
             $request->attributes->get('usuario_id')
         );
         Log::info('Cotización cargada a mano', ['id' => $c->id, 'usuario_id' => $c->creado_por]);
-        $cotizaciones->publicar($c);
 
         return response()->json($c, $c->wasRecentlyCreated ? 201 : 200);
     }

@@ -3,9 +3,12 @@
 namespace App\Proveedores;
 
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 
 class GranosArPrecios implements ProveedorPrecios
 {
+    public function __construct(private CampoCliente $campo) {}
+
     public function obtener(array $tiposCultivo, \DateTimeInterface $fecha): array
     {
         $base = rtrim((string) config('agrotech.precios_api_url'), '/');
@@ -26,7 +29,17 @@ class GranosArPrecios implements ProveedorPrecios
         $resultado = [];
 
         foreach (config('agrotech.cultivos') as $c) {
-            if ($tiposCultivo && ! in_array($c['id'], $tiposCultivo, true)) {
+            // El id sale del catálogo de Campo (B-14). Si Campo no responde y no hay copia, esto lanza y la
+            // actualización cuenta como fallida: se sirve el último dato guardado.
+            $id = $this->campo->idPorNombre($c['nombre']);
+
+            if ($id === null) {
+                Log::warning('Cultivo configurado sin equivalente en el catálogo de Campo', ['nombre' => $c['nombre']]);
+
+                continue;
+            }
+
+            if ($tiposCultivo && ! in_array($id, $tiposCultivo, true)) {
                 continue;
             }
 
@@ -37,7 +50,7 @@ class GranosArPrecios implements ProveedorPrecios
             }
 
             // Se guarda con la fecha de la consulta, como el resto de la guía.
-            $resultado[] = new CotizacionDto($c['id'], $fecha->format('Y-m-d'), round((float) $usd, 2), 'ROSARIO');
+            $resultado[] = new CotizacionDto($id, $fecha->format('Y-m-d'), round((float) $usd, 2), 'ROSARIO');
         }
 
         if (! $resultado) {

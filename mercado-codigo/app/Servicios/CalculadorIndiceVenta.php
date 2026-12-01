@@ -11,8 +11,11 @@ class CalculadorIndiceVenta
 
     public function __construct(private CalculadoraMargen $margen, private Cotizaciones $cotizaciones) {}
 
-    /** @param array $silo respuesta de silos /interno/silos/{id}/resumen */
-    public function calcular(array $silo, int $cuentaId, int $usuarioId, ?string $claveIdempotencia = null): array
+    /**
+     * @param array $silo respuesta de silos /interno/silos/{id}/resumen
+     * @param float|null $humedadMax límite de humedad del cultivo según Campo (B-14); null → HUMEDAD_GRANO_MAX
+     */
+    public function calcular(array $silo, int $cuentaId, int $usuarioId, ?string $claveIdempotencia = null, ?float $humedadMax = null): array
     {
         $cultivoId = ! empty($silo['tipo_cultivo_id']) ? (int) $silo['tipo_cultivo_id'] : null;
         $margen = $cultivoId
@@ -26,7 +29,7 @@ class CalculadorIndiceVenta
         $reglas = [
             $this->reglaMargen($margen),
             $this->reglaTendencia($tendencia),
-            $this->reglaHumedad($silo['humedad_grano_pct'] ?? null),
+            $this->reglaHumedad($silo['humedad_grano_pct'] ?? null, $humedadMax),
             $this->reglaTemperatura($silo['temperatura_nucleo_c'] ?? null, $silo['temperatura_limite_c'] ?? null),
             $this->reglaStock($stock),
         ];
@@ -107,9 +110,9 @@ class CalculadorIndiceVenta
         );
     }
 
-    private function reglaHumedad(?float $h): array
+    private function reglaHumedad(?float $h, ?float $humedadMax = null): array
     {
-        $max = (float) config('agrotech.humedad_grano_max');
+        $max = $humedadMax ?? (float) config('agrotech.humedad_grano_max');
 
         if ($h === null) {
             return $this->regla('humedad_grano', 'Humedad del grano', 20, 'calidad', false, 'Sin medición', 'Registrá una medición con PUT /silos/{id}/mediciones.');
