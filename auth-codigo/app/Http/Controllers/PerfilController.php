@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\RestablecimientoContrasena;
 use App\Models\TokenAcceso;
 use App\Models\Usuario;
 use Illuminate\Http\JsonResponse;
@@ -91,6 +92,9 @@ class PerfilController extends Controller
                 ->where('autenticable_id', $usuario->id)
                 ->where('id', '!=', $actual->id)
                 ->delete();
+
+            // Una contraseña nueva invalida también cualquier recuperación pendiente.
+            RestablecimientoContrasena::where('usuario_id', $usuario->id)->delete();
         });
 
         Log::info('Primer ingreso completado', ['usuario_id' => $usuario->id]);

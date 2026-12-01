@@ -43,7 +43,10 @@ return [
             'port' => env('MAIL_PORT', 2525),
             'username' => env('MAIL_USERNAME'),
             'password' => env('MAIL_PASSWORD'),
-            'timeout' => null,
+            // Timeout explícito por operación de socket (conexión y cada lectura), en segundos. Antes: null
+            // (sin acotar por Auth). Se mantiene entre 1 y 8 s para encajar en el presupuesto de 20 s del
+            // Gateway para /contratacion (Campo 5 s + compensación 5 s + SMTP + margen).
+            'timeout' => min(8.0, max(1.0, (float) env('MAIL_TIMEOUT', 3))),
             'local_domain' => env('MAIL_EHLO_DOMAIN', parse_url((string) env('APP_URL', 'http://localhost'), PHP_URL_HOST)),
         ],
 

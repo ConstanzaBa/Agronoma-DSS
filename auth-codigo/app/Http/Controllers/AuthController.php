@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\RestablecimientoContrasena;
 use App\Models\TokenAcceso;
 use App\Models\Usuario;
 use Illuminate\Http\JsonResponse;
@@ -9,8 +10,10 @@ use Illuminate\Http\Request;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use App\Support\RequestId;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Throwable;
@@ -59,7 +62,7 @@ class AuthController extends Controller
 
             // Solo viajan el código, el id del usuario recién creado y el rol ya validado.
             $fase = 'campo';
-            $r = Http::withHeaders(['X-Gateway-Secret' => config('agrotech.gateway_secret'), 'Accept' => 'application/json'])
+            $r = Http::withHeaders(['X-Gateway-Secret' => config('agrotech.gateway_secret'), 'Accept' => 'application/json'] + RequestId::cabeceras())
                 ->timeout(5)
                 ->post(rtrim((string) config('agrotech.campo_url'), '/') . '/api/v1/interno/empleados/registrar', [
                     'codigo' => $datos['codigo_estancia'],
@@ -82,7 +85,7 @@ class AuthController extends Controller
                 return response()->json([
                     'codigo' => 'validacion',
                     'mensaje' => 'Datos inválidos',
-                    'detalles' => ['codigo_estancia' => ['Código inexistente, usado o revocado']],
+                    'detalles' => ['codigo_estancia' => ['Código inexistente, usado, revocado o vencido']],
                 ], 422);
             }
 
@@ -134,7 +137,7 @@ class AuthController extends Controller
         }
 
         try {
-            Http::withHeaders(['X-Gateway-Secret' => config('agrotech.gateway_secret'), 'Accept' => 'application/json'])
+            Http::withHeaders(['X-Gateway-Secret' => config('agrotech.gateway_secret'), 'Accept' => 'application/json'] + RequestId::cabeceras())
                 ->timeout(5)
                 ->delete(rtrim((string) config('agrotech.campo_url'), '/') . "/api/v1/interno/empleados/usuario/$usuarioId/registro");
         } catch (Throwable $e) {
@@ -150,14 +153,32 @@ class AuthController extends Controller
         ]);
 
         try {
+            // Throttle propio: solo cuenta intentos fallidos, por correo normalizado + IP. Aplica igual si el
+            // correo existe o no, así que ni el 429 ni su momento revelan si la cuenta existe.
+            $llave = $this->llaveLogin($request, $datos['correo']);
+
+            if (RateLimiter::tooManyAttempts($llave, max(1, (int) config('agrotech.login.max_intentos')))) {
+                $espera = RateLimiter::availableIn($llave);
+                Log::warning('Login bloqueado por demasiados intentos fallidos', ['espera_s' => $espera]);
+
+                return response()->json([
+                    'codigo' => 'demasiadas_solicitudes',
+                    'mensaje' => 'Demasiados intentos: esperá un momento antes de reintentar',
+                ], 429)->header('Retry-After', (string) $espera);
+            }
+
             $usuario = Usuario::where('correo', $datos['correo'])->first();
 
             if (! $usuario || ! Hash::check($datos['contrasena'], $usuario->contrasena)) {
+                RateLimiter::hit($llave, max(1, (int) config('agrotech.login.ventana_segundos')));
+
                 return response()->json([
                     'codigo' => 'credenciales_invalidas',
                     'mensaje' => 'Correo o contraseña incorrectos',
                 ], 401);
             }
+
+            RateLimiter::clear($llave);
 
             if (! $usuario->activo) {
                 return response()->json([
@@ -178,6 +199,8 @@ class AuthController extends Controller
                 'expira_en' => $expira,
             ]);
 
+            $this->purgaOcasional();
+
             return response()->json([
                 'token' => $plano,
                 'tipo' => 'Bearer',
@@ -197,6 +220,28 @@ class AuthController extends Controller
                 'mensaje' => 'No se pudo iniciar sesión',
             ], 500);
         }
+    }
+
+    /**
+     * Sin cron no corre `tokens:purgar`: en 1 de cada 50 inicios de sesión exitosos se borran los tokens vencidos.
+     * Es solo limpieza (un token vencido ya se rechaza): si falla, el login no se ve afectado.
+     */
+    private function purgaOcasional(): void
+    {
+        try {
+            if (random_int(1, 50) === 1) {
+                TokenAcceso::purgarVencidos();
+                RestablecimientoContrasena::purgarVencidos();
+            }
+        } catch (Throwable $e) {
+            Log::warning('No se pudo purgar tokens vencidos', ['tipo' => get_class($e)]);
+        }
+    }
+
+    /** Llave del throttle de login: hash de correo normalizado + IP (no se guarda el correo en la caché). */
+    private function llaveLogin(Request $request, string $correo): string
+    {
+        return 'login:' . sha1(Str::lower(trim($correo)) . '|' . $request->ip());
     }
 
     public function logout(Request $request): JsonResponse

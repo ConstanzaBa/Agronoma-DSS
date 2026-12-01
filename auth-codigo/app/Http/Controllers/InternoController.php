@@ -106,6 +106,24 @@ class InternoController extends Controller
         return response()->json(['mensaje' => 'Usuario desactivado']);
     }
 
+    /**
+     * POST /interno/tokens/dispositivo/revocar: borra todos los tokens de los dispositivos indicados.
+     * Lo llama Campo antes de eliminar sensores. Idempotente: ids sin token no son un error.
+     */
+    public function revocarDispositivos(Request $request): JsonResponse
+    {
+        $datos = $request->validate([
+            'dispositivo_ids' => 'required|array|min:1|max:500',
+            'dispositivo_ids.*' => 'required|integer|min:1',
+        ]);
+
+        $revocados = TokenAcceso::where('tipo_autenticable', 'dispositivo')
+            ->whereIn('autenticable_id', array_values(array_unique($datos['dispositivo_ids'])))
+            ->delete();
+
+        return response()->json(['revocados' => $revocados]);
+    }
+
     public function dispositivo(Request $request): JsonResponse
     {
         $datos = $request->validate([

@@ -8,6 +8,8 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
-        // Sin usuarios iniciales: las cuentas se crean mediante el flujo de contratación (etapa posterior).
+        // Las cuentas reales se crean mediante el flujo de contratación. Esto solo agrega la cuenta demo
+        // coordinada con Campo, Silos, Mercado y Alertas.
+        $this->call(DemoSeeder::class);
     }
 }

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\IdSolicitud;
 use App\Http\Middleware\AutenticarToken;
 use App\Http\Middleware\VerificarGatewaySecret;
 use Illuminate\Foundation\Application;
@@ -16,6 +17,7 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__ . '/../routes/console.php',
     )
     ->withMiddleware(function (Middleware $middleware) {
+        $middleware->prepend(IdSolicitud::class);
         $middleware->alias([
             'gateway' => VerificarGatewaySecret::class,
             'token' => AutenticarToken::class,

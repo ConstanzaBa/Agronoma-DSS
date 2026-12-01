@@ -8,6 +8,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use App\Support\RequestId;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
@@ -71,7 +72,7 @@ class ContratacionController extends Controller
             $respuesta = Http::withHeaders([
                 'X-Gateway-Secret' => config('agrotech.gateway_secret'),
                 'Accept' => 'application/json',
-            ])->timeout(5)->post(
+            ] + RequestId::cabeceras())->timeout(5)->post(
                 rtrim((string) config('agrotech.campo_url'), '/') . '/api/v1/interno/cuentas',
                 ['administrador_usuario_id' => $usuarioId, 'plan' => $datos['plan']]
             );
@@ -193,7 +194,7 @@ class ContratacionController extends Controller
         }
 
         try {
-            Http::withHeaders(['X-Gateway-Secret' => config('agrotech.gateway_secret'), 'Accept' => 'application/json'])
+            Http::withHeaders(['X-Gateway-Secret' => config('agrotech.gateway_secret'), 'Accept' => 'application/json'] + RequestId::cabeceras())
                 ->timeout(5)
                 ->delete(rtrim((string) config('agrotech.campo_url'), '/') . '/api/v1/interno/cuentas/administrador/' . $usuarioId);
         } catch (Throwable $e) {
