@@ -3,15 +3,17 @@
 namespace App\Http\Controllers;
 
 use App\Eventos\Evento;
-use App\Eventos\PublicadorEventos;
+use App\Eventos\Outbox;
 use App\Excepciones\CampoNoDisponible;
 use App\Models\Silo;
 use App\Servicios\StockSilo;
+use App\Servicios\ValidadorCultivo;
 use App\Servicios\ValidadorEstancia;
 use App\Support\Respuesta;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
 
 class SiloController extends Controller
@@ -48,14 +50,47 @@ class SiloController extends Controller
         return Respuesta::error('establecimiento_invalido', 'El establecimiento no pertenece a tu cuenta', 422, ['establecimiento_id' => ['El establecimiento no pertenece a tu cuenta']]);
     }
 
+    /**
+     * B-14. Campo es la autoridad del catálogo de cultivos. null = el cultivo existe (o no se envió uno), se puede
+     * continuar; si no, la respuesta de error y no se toca el silo. Distingue dato inválido (422) de Campo no
+     * disponible (503). Se llama siempre fuera de las transacciones de Silos.
+     */
+    private function verificarCultivo(?int $tipoCultivoId): ?JsonResponse
+    {
+        if ($tipoCultivoId === null) {
+            return null;
+        }
+
+        try {
+            if (app(ValidadorCultivo::class)->existe($tipoCultivoId)) {
+                return null;
+            }
+        } catch (CampoNoDisponible $e) {
+            return Respuesta::error('servicio_no_disponible', 'No se pudo validar el cultivo con Campo', 503);
+        }
+
+        return Respuesta::error('cultivo_invalido', 'El tipo de cultivo no existe', 422, ['tipo_cultivo_id' => ['El tipo de cultivo no existe']]);
+    }
+
     private function buscar(Request $request, int $id): Silo
     {
         return Silo::visiblesPara($request)->findOrFail($id); // otra cuenta/estancia → 404
     }
 
+    /** DT-12: un silo dado de baja sigue consultable pero no admite modificaciones, mediciones ni movimientos. */
+    private function errorBaja(): JsonResponse
+    {
+        return Respuesta::error('silo_dado_de_baja', 'El silo está dado de baja', 422);
+    }
+
     public function index(Request $request): JsonResponse
     {
         $consulta = Silo::visiblesPara($request);
+
+        // Las bajas se excluyen por defecto; solo el administrador puede incluirlas (incluir_bajas=1).
+        if (! ($request->attributes->get('es_admin') && $request->boolean('incluir_bajas'))) {
+            $consulta->activos();
+        }
 
         // El empleado ya está acotado a su estancia; el filtro solo aplica al admin.
         if ($request->attributes->get('es_admin') && $request->filled('establecimiento_id')) {
@@ -72,6 +107,10 @@ class SiloController extends Controller
         $uid = $request->attributes->get('usuario_id');
 
         if ($rechazo = $this->verificarEstancia($request, (int) $datos['establecimiento_id'])) {
+            return $rechazo;
+        }
+
+        if ($rechazo = $this->verificarCultivo(isset($datos['tipo_cultivo_id']) ? (int) $datos['tipo_cultivo_id'] : null)) {
             return $rechazo;
         }
 
@@ -93,6 +132,12 @@ class SiloController extends Controller
     public function update(Request $request, int $id, StockSilo $stock): JsonResponse
     {
         $silo = $this->buscar($request, $id);
+
+        // Antes de validar y de llamar a Campo: un silo dado de baja no se edita.
+        if ($silo->estaDadoDeBaja()) {
+            return $this->errorBaja();
+        }
+
         $datos = $request->validate($this->reglas());
 
         // Si no se envía el límite de temperatura (o viene null), se conserva el actual:
@@ -108,10 +153,21 @@ class SiloController extends Controller
             return $rechazo;
         }
 
+        // Solo se consulta a Campo si el cultivo cambia: reenviar el que ya tiene el silo no depende de Campo.
+        $cultivo = isset($datos['tipo_cultivo_id']) ? (int) $datos['tipo_cultivo_id'] : null;
+
+        if ($cultivo !== null && $cultivo !== (int) $silo->tipo_cultivo_id && ($rechazo = $this->verificarCultivo($cultivo))) {
+            return $rechazo;
+        }
+
         // Misma estrategia que los movimientos: se bloquea la fila del silo y, bajo bloqueo, se calcula el
         // stock real. Así un movimiento simultáneo no puede dejar capacidad_tn < stock.
         return DB::transaction(function () use ($request, $id, $datos, $stock) {
             $silo = Silo::visiblesPara($request)->where('id', $id)->lockForUpdate()->firstOrFail();
+
+            if ($silo->estaDadoDeBaja()) {
+                return $this->errorBaja();   // la baja pudo confirmarse mientras se esperaba a Campo
+            }
 
             $capacidad = round((float) $datos['capacidad_tn'], 2);
 
@@ -135,27 +191,86 @@ class SiloController extends Controller
         });
     }
 
-    public function mediciones(Request $request, int $id, PublicadorEventos $publicador): JsonResponse
+    public function mediciones(Request $request, int $id, Outbox $outbox): JsonResponse
     {
         $silo = $this->buscar($request, $id);
+
+        if ($silo->estaDadoDeBaja()) {
+            return $this->errorBaja();
+        }
+
         $datos = $request->validate([
             'humedad_grano_pct' => 'required|numeric|between:0,99.99',
             'temperatura_nucleo_c' => 'required|numeric|between:-50,99.9',
         ]);
 
-        $silo->update($datos);
-        Log::info('Medición registrada', ['silo_id' => $silo->id, 'temperatura_nucleo_c' => $silo->temperatura_nucleo_c]);
+        // Quien registra la medición (actor); el creador del silo ya no viaja en el evento (era el `usuario_id` ambiguo).
+        $actor = (int) $request->attributes->get('usuario_id');
+        $medidoEn = Evento::ahora();   // se fija antes de crear el evento: medido_en <= ocurrido_en
+        // Mismo instante en el silo, con precisión de segundos (el evento conserva los microsegundos).
+        $medidoEnSilo = Carbon::parse($medidoEn)->utc()->format('Y-m-d H:i:s');
 
-        $publicador->publicar('silo.temperatura', Evento::crear('silo_temperatura', [
-            'silo_id' => $silo->id,
-            'cuenta_id' => $silo->cuenta_id,
-            'establecimiento_id' => $silo->establecimiento_id,
-            'usuario_id' => $silo->usuario_id,
-            'temperatura_nucleo_c' => (float) $silo->temperatura_nucleo_c,
-            'temperatura_limite_c' => (float) $silo->temperatura_limite_c,
-        ]));
+        // La medición y su evento se confirman juntos (B-04); la entrega a Alertas ocurre después de responder (B-05).
+        // Se bloquea la fila para no medir un silo que se da de baja al mismo tiempo (la baja toma el mismo bloqueo).
+        $resultado = DB::transaction(function () use ($request, $id, $datos, $outbox, $actor, $medidoEn, $medidoEnSilo) {
+            $silo = Silo::visiblesPara($request)->where('id', $id)->lockForUpdate()->firstOrFail();
 
-        return response()->json($silo);
+            if ($silo->estaDadoDeBaja()) {
+                return $this->errorBaja();
+            }
+
+            $silo->update($datos + ['medido_en' => $medidoEnSilo]);
+
+            $outbox->registrar('silo.temperatura', Evento::crear('silo_temperatura', [
+                'silo_id' => $silo->id,
+                'cuenta_id' => $silo->cuenta_id,
+                'establecimiento_id' => $silo->establecimiento_id,
+                'actor_usuario_id' => $actor,
+                'destinatario_usuario_id' => null,   // Alertas la dirige a la cuenta y a la estancia
+                'temperatura_nucleo_c' => (float) $silo->temperatura_nucleo_c,
+                'temperatura_limite_c' => (float) $silo->temperatura_limite_c,
+                'medido_en' => $medidoEn,
+            ]));
+
+            return $silo;
+        });
+
+        if ($resultado instanceof JsonResponse) {
+            return $resultado;
+        }
+
+        Log::info('Medición registrada', ['silo_id' => $resultado->id, 'temperatura_nucleo_c' => $resultado->temperatura_nucleo_c]);
+
+        return response()->json($resultado);
+    }
+
+    /**
+     * DT-12. Baja lógica (solo admin; no llama a Campo). Bajo el bloqueo de la fila: si ya está de baja responde 200 sin
+     * cambiar nada (idempotente); si tiene stock > 0 → 422 silo_con_stock; si no, marca `dado_de_baja_en`.
+     * No se borra ninguna fila: silo, movimientos, mediciones y eventos quedan como historial.
+     */
+    public function destroy(Request $request, int $id, StockSilo $stock): JsonResponse
+    {
+        return DB::transaction(function () use ($request, $id, $stock) {
+            $silo = Silo::visiblesPara($request)->where('id', $id)->lockForUpdate()->firstOrFail();
+
+            if ($silo->estaDadoDeBaja()) {
+                return response()->json($silo);
+            }
+
+            $actual = $stock->calcular($silo->id)['stock_tn'];
+
+            if ($actual > 0) {
+                Log::warning('Baja rechazada: el silo tiene stock', ['silo_id' => $silo->id, 'stock_tn' => $actual]);
+
+                return Respuesta::error('silo_con_stock', 'No se puede dar de baja un silo con stock', 422, ['stock_tn' => $actual]);
+            }
+
+            $silo->update(['dado_de_baja_en' => now()->utc()->format('Y-m-d H:i:s')]);
+            Log::info('Silo dado de baja', ['id' => $silo->id, 'cuenta_id' => $silo->cuenta_id, 'usuario_id' => $request->attributes->get('usuario_id')]);
+
+            return response()->json($silo);
+        });
     }
 
     public function stock(Request $request, int $id, StockSilo $stock): JsonResponse

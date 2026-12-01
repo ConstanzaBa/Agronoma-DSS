@@ -22,6 +22,8 @@ class Silo extends Model
         'temperatura_nucleo_c',
         'temperatura_limite_c',
         'almacenado_desde',
+        'medido_en',
+        'dado_de_baja_en',
     ];
     protected $casts = [
         'capacidad_tn' => 'float',
@@ -29,7 +31,21 @@ class Silo extends Model
         'temperatura_nucleo_c' => 'float',
         'temperatura_limite_c' => 'float',
         'almacenado_desde' => 'date:Y-m-d',
+        'medido_en' => 'datetime',
+        'dado_de_baja_en' => 'datetime',
     ];
+
+    /** Baja lógica (DT-12): el silo sigue existiendo y consultable, pero ya no admite operaciones. */
+    public function estaDadoDeBaja(): bool
+    {
+        return $this->dado_de_baja_en !== null;
+    }
+
+    /** Excluye los silos dados de baja (no es un global scope: el detalle, el stock y los movimientos siguen visibles). */
+    public function scopeActivos($q)
+    {
+        return $q->whereNull('dado_de_baja_en');
+    }
 
     public function movimientos()
     {

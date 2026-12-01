@@ -4,15 +4,32 @@ namespace App\Http\Controllers;
 
 use App\Models\Silo;
 use App\Servicios\StockSilo;
+use App\Support\Respuesta;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 
 class InternoController extends Controller
 {
-    public function resumen(int $id, StockSilo $stock): JsonResponse
+    /**
+     * Resumen de un silo para otros servicios. Además del secreto del Gateway (middleware `gateway`) exige `X-Cuenta-Id`:
+     * el silo se busca dentro de esa cuenta (scope `deLaCuenta`), así que Silos decide la pertenencia sin depender del
+     * consumidor. Sin cabecera válida → 401 no_autenticado (falla cerrado); silo de otra cuenta o inexistente → 404.
+     * Un silo dado de baja se devuelve igual, con `dado_de_baja_en` informado.
+     */
+    public function resumen(Request $request, int $id, StockSilo $stock): JsonResponse
     {
-        $silo = Silo::findOrFail($id);
-        Log::debug('Resumen de silo pedido por otro servicio', ['silo_id' => $silo->id]);
+        $valor = (string) $request->header('X-Cuenta-Id', '');
+
+        if (! ctype_digit($valor) || (int) $valor <= 0) {
+            Log::warning('Resumen interno sin X-Cuenta-Id válido', ['silo_id' => $id]);
+
+            return Respuesta::error('no_autenticado', 'Falta la cuenta del pedido', 401);
+        }
+
+        $cuenta = (int) $valor;
+        $silo = Silo::deLaCuenta($cuenta)->findOrFail($id);
+        Log::debug('Resumen de silo pedido por otro servicio', ['silo_id' => $silo->id, 'cuenta_id' => $cuenta]);
 
         return response()->json([
             'silo_id' => $silo->id,
@@ -26,6 +43,8 @@ class InternoController extends Controller
             'capacidad_tn' => $silo->capacidad_tn,
             'almacenado_desde' => $silo->almacenado_desde?->format('Y-m-d'),
             'stock_tn' => $stock->calcular($silo->id)['stock_tn'],
+            'medido_en' => $silo->medido_en?->toJSON(),
+            'dado_de_baja_en' => $silo->dado_de_baja_en?->toJSON(),
         ]);
     }
 }

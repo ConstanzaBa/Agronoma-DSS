@@ -3,6 +3,7 @@
 namespace App\Servicios;
 
 use App\Excepciones\CampoNoDisponible;
+use App\Support\RequestId;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -16,7 +17,7 @@ class ValidadorEstancia
             $r = Http::withHeaders([
                 'X-Gateway-Secret' => config('agrotech.gateway_secret'),
                 'Accept' => 'application/json',
-            ])->timeout(3)->get(
+            ] + RequestId::cabeceras())->timeout(3)->get(
                 rtrim((string) config('agrotech.campo_url'), '/') . "/api/v1/interno/establecimientos/{$establecimientoId}/pertenece/{$cuentaId}"
             );
         } catch (\Throwable $e) {
