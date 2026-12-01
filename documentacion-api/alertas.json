@@ -118,6 +118,8 @@
         "/alertas/feed": {
             "get": {
                 "operationId": "alerta.feed",
+                "description": "Mensajes:\n - `event: sync`             al abrir. Lleva `id: {cursor}` (fija el Last-Event-ID del cliente aunque no haya llegado\n                             ninguna alerta, as\u00ed una reconexi\u00f3n no salta a max(id) y no deja hueco) y\n                             `{desde_id, ventana_escalados_s, servidor_en}`.\n - `event: alerta`           alerta NUEVA, con `id: {alerta.id}` (\u00fanico que mueve el cursor Last-Event-ID).\n - `event: alerta_escalada`  alerta activa que subi\u00f3 de severidad; alerta completa y SIN `id:`: no toca el cursor.\n                             Se reenv\u00edan los escalados de los \u00faltimos 30 s al abrir; sin duplicados en la conexi\u00f3n.\n\nCursor de alertas nuevas: `Last-Event-ID` (cualquier valor num\u00e9rico, incluido 0), o `desde_id` (> 0); sin ninguno,\nsolo las nuevas desde ahora (max(id) visible).",
+                "summary": "Feed SSE: NOTIFICACI\u00d3N, no registro hist\u00f3rico. La fuente de verdad es el estado persistido (GET /alertas)",
                 "tags": [
                     "Alerta"
                 ],
@@ -330,61 +332,67 @@
         "/interno/procesar-cola": {
             "post": {
                 "operationId": "interno.procesarCola",
+                "description": "- `reintentar_fallidos=true`: antes de drenar, reencola de failed_jobs solo lo recuperable (ver\n  ProcesadorCola::reintentarFallidos). Es solo manual y selectivo: no reintenta eventos inv\u00e1lidos ni equivale a\n  `queue:retry all`. `limite` (por defecto 20) acota cu\u00e1ntos y `uuid` reencola un solo registro.",
+                "summary": "POST /interno/procesar-cola: drena la cola. Lo llama el cron HTTP cada minuto (sin par\u00e1metros) y sirve para\nla recuperaci\u00f3n manual",
                 "tags": [
                     "Interno"
                 ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "reintentar_fallidos": {
+                                        "type": "boolean"
+                                    },
+                                    "limite": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 100
+                                    },
+                                    "uuid": {
+                                        "type": "string",
+                                        "format": "uuid"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
                 "responses": {
                     "200": {
                         "description": "",
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "anyOf": [
-                                        {
-                                            "type": "object",
-                                            "properties": {
-                                                "omitido": {
-                                                    "type": "boolean"
-                                                },
-                                                "desde_rabbit": {
-                                                    "type": "integer"
-                                                },
-                                                "pendientes": {
-                                                    "type": "integer",
-                                                    "minimum": 0
-                                                }
-                                            },
-                                            "required": [
-                                                "omitido",
-                                                "desde_rabbit",
-                                                "pendientes"
-                                            ]
+                                    "type": "object",
+                                    "properties": {
+                                        "omitido": {
+                                            "type": "boolean"
                                         },
-                                        {
-                                            "type": "object",
-                                            "properties": {
-                                                "omitido": {
-                                                    "type": "boolean"
-                                                },
-                                                "desde_rabbit": {
-                                                    "type": "integer",
-                                                    "const": 0
-                                                },
-                                                "pendientes": {
-                                                    "type": "integer",
-                                                    "minimum": 0
-                                                }
-                                            },
-                                            "required": [
-                                                "omitido",
-                                                "desde_rabbit",
-                                                "pendientes"
-                                            ]
+                                        "desde_rabbit": {
+                                            "type": "integer"
+                                        },
+                                        "pendientes": {
+                                            "type": "integer"
+                                        },
+                                        "recuperacion": {
+                                            "type": "array",
+                                            "items": {}
                                         }
+                                    },
+                                    "required": [
+                                        "omitido",
+                                        "desde_rabbit",
+                                        "pendientes"
                                     ]
                                 }
                             }
                         }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
                     }
                 }
             }
@@ -785,7 +793,10 @@
                         ]
                     },
                     "usuario_id": {
-                        "type": "integer"
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
                     },
                     "regla_id": {
                         "type": [
@@ -873,10 +884,7 @@
                         "type": "integer"
                     },
                     "cuenta_id": {
-                        "type": [
-                            "integer",
-                            "null"
-                        ]
+                        "type": "integer"
                     },
                     "usuario_id": {
                         "type": "integer"

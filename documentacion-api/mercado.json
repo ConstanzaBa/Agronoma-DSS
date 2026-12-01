@@ -319,7 +319,7 @@
                 }
             },
             "post": {
-                "operationId": "divisa.store",
+                "operationId": "divisa.store_6",
                 "tags": [
                     "Divisa"
                 ],
@@ -441,9 +441,179 @@
                 }
             }
         },
+        "/interno/divisas": {
+            "post": {
+                "operationId": "divisa.store_17",
+                "tags": [
+                    "Divisa"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "tipo": {
+                                        "type": "string",
+                                        "enum": [
+                                            "oficial_bna",
+                                            "exportador"
+                                        ]
+                                    },
+                                    "fecha": {
+                                        "type": "string",
+                                        "format": "date"
+                                    },
+                                    "valor_ars_usd": {
+                                        "type": "number",
+                                        "maximum": 99999999
+                                    }
+                                },
+                                "required": [
+                                    "tipo",
+                                    "fecha",
+                                    "valor_ars_usd"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                }
+            }
+        },
+        "/interno/despachar-eventos": {
+            "post": {
+                "operationId": "eventosInterno.despachar",
+                "description": "- `ahora=true` ignora la espera del backoff (solo manual; el cron no lo usa).\n- `reencolar_fallidos=true` devuelve eventos `fallido` al flujo normal de reintentos (intentos = 0) y despacha en el\n  mismo pedido. Es solo manual: nada los reencola autom\u00e1ticamente. `limite` (por defecto EVENTOS_LOTE) acota cu\u00e1ntos\n  y `event_id` reencola solo uno.",
+                "summary": "POST /interno/despachar-eventos: entrega los eventos pendientes de la outbox. Lo llama el cron HTTP (cada minuto,\nsin par\u00e1metros) y sirve tambi\u00e9n para la recuperaci\u00f3n manual",
+                "tags": [
+                    "EventosInterno"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "ahora": {
+                                        "type": "boolean"
+                                    },
+                                    "reencolar_fallidos": {
+                                        "type": "boolean"
+                                    },
+                                    "limite": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 100
+                                    },
+                                    "event_id": {
+                                        "type": "string",
+                                        "format": "uuid"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "type": "array"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "omitido": {
+                                                    "type": "boolean"
+                                                },
+                                                "enviados": {
+                                                    "type": "integer"
+                                                },
+                                                "fallidos": {
+                                                    "type": "integer"
+                                                },
+                                                "reintentos": {
+                                                    "type": "integer"
+                                                },
+                                                "pendientes": {
+                                                    "type": "integer",
+                                                    "minimum": 0
+                                                }
+                                            },
+                                            "required": [
+                                                "omitido",
+                                                "enviados",
+                                                "fallidos",
+                                                "reintentos",
+                                                "pendientes"
+                                            ]
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "omitido": {
+                                                    "type": "boolean"
+                                                },
+                                                "enviados": {
+                                                    "type": "integer",
+                                                    "const": 0
+                                                },
+                                                "fallidos": {
+                                                    "type": "integer",
+                                                    "const": 0
+                                                },
+                                                "reintentos": {
+                                                    "type": "integer",
+                                                    "const": 0
+                                                },
+                                                "pendientes": {
+                                                    "type": "integer",
+                                                    "minimum": 0
+                                                }
+                                            },
+                                            "required": [
+                                                "omitido",
+                                                "enviados",
+                                                "fallidos",
+                                                "reintentos",
+                                                "pendientes"
+                                            ]
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                }
+            }
+        },
         "/silos/{silo_id}/indice-venta": {
             "get": {
                 "operationId": "indiceVenta.show",
+                "summary": "GET: consulta pura. Devuelve el \u00faltimo \u00edndice ya calculado para el silo y la cuenta.\nNo llama a Silos, no calcula, no guarda y no publica eventos",
                 "tags": [
                     "IndiceVenta"
                 ],
@@ -459,6 +629,107 @@
                 ],
                 "responses": {
                     "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "silo_id": {
+                                            "type": "integer"
+                                        },
+                                        "puntaje": {
+                                            "type": "integer"
+                                        },
+                                        "veredicto": {
+                                            "type": "string"
+                                        },
+                                        "reglas_aplicadas": {
+                                            "type": "array",
+                                            "items": {}
+                                        },
+                                        "calculado_en": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "silo_id",
+                                        "puntaje",
+                                        "veredicto",
+                                        "reglas_aplicadas",
+                                        "calculado_en"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "codigo": {
+                                            "type": "string",
+                                            "const": "sin_datos"
+                                        },
+                                        "mensaje": {
+                                            "type": "string",
+                                            "const": "Todav\u00eda no se calcul\u00f3 un \u00edndice de venta para este silo"
+                                        },
+                                        "detalles": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "codigo",
+                                        "mensaje",
+                                        "detalles"
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "operationId": "indiceVenta.store",
+                "summary": "POST: comando expl\u00edcito e idempotente por (cuenta, clave_idempotencia).\n- Clave nueva: consulta Silos, calcula, guarda (resultado + clave + evento de salida en una transacci\u00f3n) \u2192 201.\n  Nunca espera a los proveedores externos de precios: si falta el dato de hoy se actualiza despu\u00e9s de responder.\n  Si Silos no informa un `establecimiento_id` entero \u2265 1 responde 503 sin guardar nada (el evento exige ese dato).\n- Clave ya usada en este silo: devuelve el resultado guardado \u2192 200, sin fila nueva ni evento.\n- Clave ya usada en otro silo \u2192 409",
+                "tags": [
+                    "IndiceVenta"
+                ],
+                "parameters": [
+                    {
+                        "name": "silo_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "clave_idempotencia": {
+                                        "type": "string",
+                                        "format": "uuid"
+                                    }
+                                },
+                                "required": [
+                                    "clave_idempotencia"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
                         "description": "",
                         "content": {
                             "application/json": {
@@ -903,6 +1174,143 @@
                             }
                         }
                     },
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "silo_id": {
+                                            "type": "integer"
+                                        },
+                                        "puntaje": {
+                                            "type": "integer"
+                                        },
+                                        "veredicto": {
+                                            "type": "string"
+                                        },
+                                        "reglas_aplicadas": {
+                                            "type": "array",
+                                            "items": {}
+                                        },
+                                        "calculado_en": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "silo_id",
+                                        "puntaje",
+                                        "veredicto",
+                                        "reglas_aplicadas",
+                                        "calculado_en"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "codigo": {
+                                            "type": "string",
+                                            "const": "conflicto"
+                                        },
+                                        "mensaje": {
+                                            "type": "string",
+                                            "const": "La clave de idempotencia ya se us\u00f3 en otro silo"
+                                        },
+                                        "detalles": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "codigo",
+                                        "mensaje",
+                                        "detalles"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "codigo": {
+                                                    "type": "string",
+                                                    "const": "servicio_no_disponible"
+                                                },
+                                                "mensaje": {
+                                                    "type": "string",
+                                                    "const": "El cat\u00e1logo de cultivos no responde"
+                                                },
+                                                "detalles": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "codigo",
+                                                "mensaje",
+                                                "detalles"
+                                            ]
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "codigo": {
+                                                    "type": "string",
+                                                    "const": "servicio_no_disponible"
+                                                },
+                                                "mensaje": {
+                                                    "type": "string",
+                                                    "const": "El servicio de silos no devolvi\u00f3 el establecimiento del silo"
+                                                },
+                                                "detalles": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "codigo",
+                                                "mensaje",
+                                                "detalles"
+                                            ]
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "codigo": {
+                                                    "type": "string",
+                                                    "const": "servicio_no_disponible"
+                                                },
+                                                "mensaje": {
+                                                    "type": "string",
+                                                    "const": "El servicio de silos no responde"
+                                                },
+                                                "detalles": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "codigo",
+                                                "mensaje",
+                                                "detalles"
+                                            ]
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
                     "404": {
                         "description": "",
                         "content": {
@@ -931,33 +1339,8 @@
                             }
                         }
                     },
-                    "503": {
-                        "description": "",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "codigo": {
-                                            "type": "string",
-                                            "const": "servicio_no_disponible"
-                                        },
-                                        "mensaje": {
-                                            "type": "string",
-                                            "const": "El servicio de silos no responde"
-                                        },
-                                        "detalles": {
-                                            "type": "string"
-                                        }
-                                    },
-                                    "required": [
-                                        "codigo",
-                                        "mensaje",
-                                        "detalles"
-                                    ]
-                                }
-                            }
-                        }
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
                     }
                 }
             }
@@ -1125,7 +1508,63 @@
                 }
             },
             "post": {
-                "operationId": "insumo.store",
+                "operationId": "insumo.store_7",
+                "tags": [
+                    "Insumo"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "insumo": {
+                                        "type": "string",
+                                        "enum": [
+                                            "urea",
+                                            "pda",
+                                            "gasoil"
+                                        ]
+                                    },
+                                    "fecha": {
+                                        "type": "string",
+                                        "format": "date"
+                                    },
+                                    "precio_usd": {
+                                        "type": "number",
+                                        "maximum": 99999999
+                                    }
+                                },
+                                "required": [
+                                    "insumo",
+                                    "fecha",
+                                    "precio_usd"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                }
+            }
+        },
+        "/interno/insumos": {
+            "post": {
+                "operationId": "insumo.store_16",
                 "tags": [
                     "Insumo"
                 ],
@@ -1182,9 +1621,24 @@
         "/interno/actualizar-precios": {
             "post": {
                 "operationId": "interno.actualizarPrecios",
+                "summary": "POST /interno/actualizar-precios: es el cron de precios (B-13). Sin par\u00e1metros fuerza la actualizaci\u00f3n, como\nsiempre. Con `forzar=0` respeta el enfriamiento y solo consulta lo que falta del d\u00eda (apto para un cron frecuente)",
                 "tags": [
                     "Interno"
                 ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "forzar": {
+                                        "type": "boolean"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
                 "responses": {
                     "200": {
                         "description": "",
@@ -1202,160 +1656,6 @@
                                     },
                                     "required": [
                                         "actualizaciones"
-                                    ]
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/interno/simular/webhook-cotizacion": {
-            "post": {
-                "operationId": "interno.simularWebhook",
-                "tags": [
-                    "Interno"
-                ],
-                "requestBody": {
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "type": "object",
-                                "properties": {
-                                    "tipo_cultivo_id": {
-                                        "type": [
-                                            "integer",
-                                            "null"
-                                        ],
-                                        "minimum": 1
-                                    },
-                                    "precio_usd_tn": {
-                                        "type": [
-                                            "number",
-                                            "null"
-                                        ]
-                                    },
-                                    "repetir": {
-                                        "type": [
-                                            "integer",
-                                            "null"
-                                        ],
-                                        "minimum": 1,
-                                        "maximum": 5
-                                    },
-                                    "firma_invalida": {
-                                        "type": [
-                                            "boolean",
-                                            "null"
-                                        ]
-                                    }
-                                }
-                            }
-                        }
-                    }
-                },
-                "responses": {
-                    "200": {
-                        "description": "",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "event_id": {
-                                            "type": "string"
-                                        },
-                                        "resultados": {
-                                            "type": "array",
-                                            "items": {
-                                                "type": "object",
-                                                "properties": {
-                                                    "envio": {
-                                                        "type": "integer"
-                                                    },
-                                                    "estado": {
-                                                        "type": "integer",
-                                                        "enum": [
-                                                            200,
-                                                            422,
-                                                            401
-                                                        ]
-                                                    },
-                                                    "respuesta": {
-                                                        "anyOf": [
-                                                            {
-                                                                "type": "object",
-                                                                "properties": {
-                                                                    "recibido": {
-                                                                        "type": "boolean"
-                                                                    },
-                                                                    "duplicado": {
-                                                                        "type": "boolean"
-                                                                    }
-                                                                },
-                                                                "required": [
-                                                                    "recibido",
-                                                                    "duplicado"
-                                                                ]
-                                                            },
-                                                            {
-                                                                "type": "object",
-                                                                "properties": {
-                                                                    "codigo": {
-                                                                        "type": "string",
-                                                                        "const": "validacion"
-                                                                    },
-                                                                    "mensaje": {
-                                                                        "type": "string",
-                                                                        "const": "Datos inv\u00e1lidos"
-                                                                    },
-                                                                    "detalles": {
-                                                                        "type": "object",
-                                                                        "additionalProperties": {
-                                                                            "type": "array",
-                                                                            "items": {
-                                                                                "type": "string"
-                                                                            }
-                                                                        }
-                                                                    }
-                                                                },
-                                                                "required": [
-                                                                    "codigo",
-                                                                    "mensaje",
-                                                                    "detalles"
-                                                                ]
-                                                            },
-                                                            {
-                                                                "type": "object",
-                                                                "properties": {
-                                                                    "codigo": {
-                                                                        "type": "string",
-                                                                        "const": "firma_invalida"
-                                                                    },
-                                                                    "mensaje": {
-                                                                        "type": "string",
-                                                                        "const": "La firma no coincide"
-                                                                    }
-                                                                },
-                                                                "required": [
-                                                                    "codigo",
-                                                                    "mensaje"
-                                                                ]
-                                                            }
-                                                        ]
-                                                    }
-                                                },
-                                                "required": [
-                                                    "envio",
-                                                    "estado",
-                                                    "respuesta"
-                                                ]
-                                            }
-                                        }
-                                    },
-                                    "required": [
-                                        "event_id",
-                                        "resultados"
                                     ]
                                 }
                             }
@@ -1626,10 +1926,7 @@
                         "type": "integer"
                     },
                     "cuenta_id": {
-                        "type": [
-                            "integer",
-                            "null"
-                        ]
+                        "type": "integer"
                     },
                     "usuario_id": {
                         "type": "integer"

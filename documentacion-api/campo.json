@@ -140,7 +140,7 @@
         "/establecimientos/{id}/codigos": {
             "post": {
                 "operationId": "codigoEstancia.store",
-                "summary": "POST /establecimientos/{id}/codigos: estancia propia y vigente; ajena o dada de baja \u2192 404",
+                "summary": "POST /establecimientos/{id}/codigos: estancia propia y vigente; ajena o dada de baja \u2192 404.\nEs la \u00fanica respuesta que trae el c\u00f3digo en claro: en la base solo queda su huella",
                 "tags": [
                     "CodigoEstancia"
                 ],
@@ -160,48 +160,8 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "id": {
-                                            "type": "integer"
-                                        },
-                                        "codigo": {
-                                            "type": "string"
-                                        },
-                                        "establecimiento_id": {
-                                            "type": "integer"
-                                        },
-                                        "estado": {
-                                            "type": "string"
-                                        },
-                                        "empleado_id": {
-                                            "type": [
-                                                "integer",
-                                                "null"
-                                            ]
-                                        },
-                                        "usado_en": {
-                                            "type": [
-                                                "string",
-                                                "null"
-                                            ]
-                                        },
-                                        "creado_en": {
-                                            "type": [
-                                                "string",
-                                                "null"
-                                            ]
-                                        }
-                                    },
-                                    "required": [
-                                        "id",
-                                        "codigo",
-                                        "establecimiento_id",
-                                        "estado",
-                                        "empleado_id",
-                                        "usado_en",
-                                        "creado_en"
-                                    ]
+                                    "type": "array",
+                                    "items": {}
                                 }
                             }
                         }
@@ -212,7 +172,7 @@
         "/codigos": {
             "get": {
                 "operationId": "codigoEstancia.index",
-                "summary": "GET /codigos?estado=activo|usado|revocado",
+                "summary": "GET /codigos?estado=activo|usado|revocado|vencido. `activo` solo incluye los que todav\u00eda se pueden usar",
                 "tags": [
                     "CodigoEstancia"
                 ],
@@ -229,6 +189,7 @@
                                 "activo",
                                 "usado",
                                 "revocado",
+                                "vencido",
                                 null
                             ]
                         }
@@ -289,7 +250,7 @@
         "/codigos/{id}": {
             "delete": {
                 "operationId": "codigoEstancia.destroy",
-                "summary": "DELETE /codigos/{id}: revoca un c\u00f3digo activo. Revocar uno ya revocado es idempotente; uno usado no se revoca",
+                "summary": "DELETE /codigos/{id}: revoca un c\u00f3digo activo. Idempotente: uno ya revocado o vencido se devuelve tal cual\n(un vencido no pasa a revocado); uno usado no se revoca",
                 "tags": [
                     "CodigoEstancia"
                 ],
@@ -314,9 +275,6 @@
                                         "id": {
                                             "type": "integer"
                                         },
-                                        "codigo": {
-                                            "type": "string"
-                                        },
                                         "establecimiento_id": {
                                             "type": "integer"
                                         },
@@ -335,6 +293,15 @@
                                                 "null"
                                             ]
                                         },
+                                        "expira_en": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        },
+                                        "vencido": {
+                                            "type": "boolean"
+                                        },
                                         "creado_en": {
                                             "type": [
                                                 "string",
@@ -344,11 +311,12 @@
                                     },
                                     "required": [
                                         "id",
-                                        "codigo",
                                         "establecimiento_id",
                                         "estado",
                                         "empleado_id",
                                         "usado_en",
+                                        "expira_en",
+                                        "vencido",
                                         "creado_en"
                                     ]
                                 }
@@ -378,6 +346,35 @@
                                         "codigo",
                                         "mensaje",
                                         "detalles"
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/interno/marcar-codigos-vencidos": {
+            "post": {
+                "operationId": "codigoEstanciaInterno.marcarVencidos",
+                "summary": "POST /interno/marcar-codigos-vencidos: marca como `vencido` los c\u00f3digos de estancia activos cuya fecha pas\u00f3.\nLo llama el cron HTTP cada hora. Idempotente: repetirlo devuelve 0 si no hay nada nuevo que marcar",
+                "tags": [
+                    "CodigoEstanciaInterno"
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "marcados": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "marcados"
                                     ]
                                 }
                             }
@@ -1749,6 +1746,7 @@
             },
             "delete": {
                 "operationId": "establecimiento.destroy",
+                "summary": "Baja de la estancia (borrado l\u00f3gico, sin borrar datos de negocio). Primero se coordina con Auth, con los mismos\nendpoints internos que ya usan la baja de empleado y el borrado de lote: se desactiva a los empleados activos de la\nestancia y se revocan los tokens de los sensores de sus lotes. Si Auth no confirma alguna llamada, no se cambia\nnada en Campo (503 servicio_no_disponible); ambas operaciones son idempotentes, as\u00ed que reintentar es seguro.\nCon Auth confirmado, en una sola transacci\u00f3n: baja l\u00f3gica de la estancia, c\u00f3digos `activo` \u2192 `revocado`,\nempleados \u2192 `baja`, asignaciones activas \u2192 `inactiva` y sensores \u2192 inactivos. Lotes, lecturas y dem\u00e1s datos\nhist\u00f3ricos se conservan",
                 "tags": [
                     "Establecimiento"
                 ],
@@ -1777,6 +1775,34 @@
                                     },
                                     "required": [
                                         "mensaje"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "codigo": {
+                                            "type": "string",
+                                            "const": "servicio_no_disponible"
+                                        },
+                                        "mensaje": {
+                                            "type": "string",
+                                            "const": "No se pudo dar de baja la estancia; reintent\u00e1"
+                                        },
+                                        "detalles": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "codigo",
+                                        "mensaje",
+                                        "detalles"
                                     ]
                                 }
                             }
@@ -1832,6 +1858,455 @@
                                         "pertenece",
                                         "establecimiento_id",
                                         "cuenta_id"
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/interno/despachar-eventos": {
+            "post": {
+                "operationId": "eventosInterno.despachar",
+                "description": "- `ahora=true` ignora la espera del backoff (solo manual; el cron no lo usa).\n- `reencolar_fallidos=true` devuelve eventos `fallido` al flujo normal de reintentos (intentos = 0) y despacha en el\n  mismo pedido. Es solo manual: nada los reencola autom\u00e1ticamente. `limite` (por defecto EVENTOS_LOTE) acota cu\u00e1ntos\n  y `event_id` reencola solo uno.",
+                "summary": "POST /interno/despachar-eventos: entrega los eventos pendientes de la outbox. Lo llama el cron HTTP (cada minuto,\nsin par\u00e1metros) y sirve tambi\u00e9n para la recuperaci\u00f3n manual",
+                "tags": [
+                    "EventosInterno"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "ahora": {
+                                        "type": "boolean"
+                                    },
+                                    "reencolar_fallidos": {
+                                        "type": "boolean"
+                                    },
+                                    "limite": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 100
+                                    },
+                                    "event_id": {
+                                        "type": "string",
+                                        "format": "uuid"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "type": "array"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "omitido": {
+                                                    "type": "boolean"
+                                                },
+                                                "enviados": {
+                                                    "type": "integer"
+                                                },
+                                                "fallidos": {
+                                                    "type": "integer"
+                                                },
+                                                "reintentos": {
+                                                    "type": "integer"
+                                                },
+                                                "pendientes": {
+                                                    "type": "integer",
+                                                    "minimum": 0
+                                                }
+                                            },
+                                            "required": [
+                                                "omitido",
+                                                "enviados",
+                                                "fallidos",
+                                                "reintentos",
+                                                "pendientes"
+                                            ]
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "omitido": {
+                                                    "type": "boolean"
+                                                },
+                                                "enviados": {
+                                                    "type": "integer",
+                                                    "const": 0
+                                                },
+                                                "fallidos": {
+                                                    "type": "integer",
+                                                    "const": 0
+                                                },
+                                                "reintentos": {
+                                                    "type": "integer",
+                                                    "const": 0
+                                                },
+                                                "pendientes": {
+                                                    "type": "integer",
+                                                    "minimum": 0
+                                                }
+                                            },
+                                            "required": [
+                                                "omitido",
+                                                "enviados",
+                                                "fallidos",
+                                                "reintentos",
+                                                "pendientes"
+                                            ]
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                }
+            }
+        },
+        "/lotes/{id}/sincronizar-sensores": {
+            "post": {
+                "operationId": "lectura.sincronizar",
+                "description": "No es un flujo paralelo: cada lectura pasa por RecepcionLecturas::recibir(), el mismo servicio que usa\nPOST /lecturas. As\u00ed valida sensor activo y estancia vigente, aplica la unicidad (dispositivo, secuencia), actualiza\nel cach\u00e9 del lote y registra `lectura.recibida` en la outbox igual que una lectura real. Lo \u00fanico distinto es la\nmarca `simulada = true` de la lectura.\n\nSecuencia: se calcula como `ultima_secuencia + 1` le\u00edda con el lote bloqueado (mismo orden de bloqueo que\nRecepcionLecturas: primero el lote), de modo que dos pedidos simult\u00e1neos no toman la misma secuencia.\n\nSolo disponible si SIMULACION_SENSORES est\u00e1 activa (por defecto, solo en local/testing).",
+                "summary": "POST /lotes/{id}/sincronizar-sensores (solo administrador): simula UNA lectura por cada sensor activo del lote",
+                "tags": [
+                    "Lectura"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "escenario": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ],
+                                        "enum": [
+                                            "normal",
+                                            "warning",
+                                            "critical",
+                                            null
+                                        ]
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "simulada": {
+                                            "type": "boolean"
+                                        },
+                                        "escenario": {
+                                            "anyOf": [
+                                                {
+                                                    "type": "string"
+                                                },
+                                                {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "normal"
+                                                    ]
+                                                }
+                                            ]
+                                        },
+                                        "lecturas_creadas": {
+                                            "type": "integer"
+                                        },
+                                        "resultados": {
+                                            "type": [
+                                                "array",
+                                                "null"
+                                            ],
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "dispositivo_id": {
+                                                        "type": "string"
+                                                    },
+                                                    "nombre": {
+                                                        "type": "string"
+                                                    },
+                                                    "secuencia": {
+                                                        "type": "integer"
+                                                    },
+                                                    "humedad_suelo_pct": {
+                                                        "type": "number"
+                                                    },
+                                                    "estado": {
+                                                        "type": "integer",
+                                                        "enum": [
+                                                            201,
+                                                            200,
+                                                            409,
+                                                            403
+                                                        ]
+                                                    },
+                                                    "creada": {
+                                                        "type": "boolean"
+                                                    },
+                                                    "lectura_id": {
+                                                        "type": [
+                                                            "integer",
+                                                            "string",
+                                                            "null"
+                                                        ]
+                                                    },
+                                                    "error": {
+                                                        "anyOf": [
+                                                            {
+                                                                "type": "string"
+                                                            },
+                                                            {
+                                                                "type": "null"
+                                                            },
+                                                            {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                    "secuencia_conflicto",
+                                                                    "sin_permiso"
+                                                                ]
+                                                            }
+                                                        ]
+                                                    }
+                                                },
+                                                "required": [
+                                                    "dispositivo_id",
+                                                    "nombre",
+                                                    "secuencia",
+                                                    "humedad_suelo_pct",
+                                                    "estado",
+                                                    "creada",
+                                                    "lectura_id",
+                                                    "error"
+                                                ]
+                                            }
+                                        },
+                                        "lote": {
+                                            "type": "object",
+                                            "properties": {
+                                                "id": {
+                                                    "type": "integer"
+                                                },
+                                                "estado": {
+                                                    "type": "string"
+                                                },
+                                                "ultima_humedad_suelo_pct": {
+                                                    "type": [
+                                                        "number",
+                                                        "null"
+                                                    ]
+                                                }
+                                            },
+                                            "required": [
+                                                "id",
+                                                "estado",
+                                                "ultima_humedad_suelo_pct"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "simulada",
+                                        "escenario",
+                                        "lecturas_creadas",
+                                        "resultados",
+                                        "lote"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "codigo": {
+                                            "type": "string",
+                                            "const": "simulacion_fallida"
+                                        },
+                                        "mensaje": {
+                                            "type": "string",
+                                            "const": "No se pudo registrar ninguna lectura simulada"
+                                        },
+                                        "detalles": {
+                                            "type": "object",
+                                            "properties": {
+                                                "resultados": {
+                                                    "type": [
+                                                        "array",
+                                                        "null"
+                                                    ],
+                                                    "items": {
+                                                        "type": "object",
+                                                        "properties": {
+                                                            "dispositivo_id": {
+                                                                "type": "string"
+                                                            },
+                                                            "nombre": {
+                                                                "type": "string"
+                                                            },
+                                                            "secuencia": {
+                                                                "type": "integer"
+                                                            },
+                                                            "humedad_suelo_pct": {
+                                                                "type": "number"
+                                                            },
+                                                            "estado": {
+                                                                "type": "integer",
+                                                                "enum": [
+                                                                    201,
+                                                                    200,
+                                                                    409,
+                                                                    403
+                                                                ]
+                                                            },
+                                                            "creada": {
+                                                                "type": "boolean"
+                                                            },
+                                                            "lectura_id": {
+                                                                "type": [
+                                                                    "integer",
+                                                                    "string",
+                                                                    "null"
+                                                                ]
+                                                            },
+                                                            "error": {
+                                                                "anyOf": [
+                                                                    {
+                                                                        "type": "string"
+                                                                    },
+                                                                    {
+                                                                        "type": "null"
+                                                                    },
+                                                                    {
+                                                                        "type": "string",
+                                                                        "enum": [
+                                                                            "secuencia_conflicto",
+                                                                            "sin_permiso"
+                                                                        ]
+                                                                    }
+                                                                ]
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "dispositivo_id",
+                                                            "nombre",
+                                                            "secuencia",
+                                                            "humedad_suelo_pct",
+                                                            "estado",
+                                                            "creada",
+                                                            "lectura_id",
+                                                            "error"
+                                                        ]
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "resultados"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "codigo",
+                                        "mensaje",
+                                        "detalles"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    },
+                    "404": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "codigo": {
+                                            "type": "string",
+                                            "const": "no_encontrado"
+                                        },
+                                        "mensaje": {
+                                            "type": "string",
+                                            "const": "Lote inexistente"
+                                        },
+                                        "detalles": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "codigo",
+                                        "mensaje",
+                                        "detalles"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "codigo": {
+                                            "type": "string",
+                                            "const": "simulacion_deshabilitada"
+                                        },
+                                        "mensaje": {
+                                            "type": "string",
+                                            "const": "La simulaci\u00f3n de sensores no est\u00e1 habilitada en este entorno"
+                                        },
+                                        "detalles": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "codigo",
+                                        "mensaje",
+                                        "detalles"
                                     ]
                                 }
                             }
@@ -1945,7 +2420,8 @@
                                 "properties": {
                                     "secuencia": {
                                         "type": "integer",
-                                        "minimum": 0
+                                        "description": "La secuencia empieza en 1: `ultima_secuencia = 0` significa \u00absin lecturas\u00bb. Con 0 la lectura se guardaba\npero nunca actualizaba el lote ni la conexi\u00f3n del sensor (la comparaci\u00f3n es `ultima_secuencia < secuencia`).",
+                                        "minimum": 1
                                     },
                                     "humedad_suelo_pct": {
                                         "type": "number",
@@ -2560,6 +3036,7 @@
             },
             "delete": {
                 "operationId": "lote.destroy",
+                "summary": "El borrado del lote elimina en cascada sus sensores. Primero se revocan en Auth los tokens de esos sensores\ny solo si Auth confirma se borra (un \u00fanico DELETE, sin transacci\u00f3n abierta durante la llamada HTTP).\nAs\u00ed nunca queda un token v\u00e1lido apuntando a un sensor inexistente. Si Auth no confirma (error o timeout\nincierto) no se borra nada: la revocaci\u00f3n es idempotente, y reintentar es seguro",
                 "tags": [
                     "Lote"
                 ],
@@ -2588,6 +3065,62 @@
                                     },
                                     "required": [
                                         "mensaje"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "codigo": {
+                                            "type": "string",
+                                            "const": "error_interno"
+                                        },
+                                        "mensaje": {
+                                            "type": "string",
+                                            "const": "No se pudo eliminar el lote; reintent\u00e1. Si no vas a eliminarlo, regener\u00e1 los tokens de sus sensores: ya fueron revocados."
+                                        },
+                                        "detalles": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "codigo",
+                                        "mensaje",
+                                        "detalles"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "codigo": {
+                                            "type": "string",
+                                            "const": "servicio_no_disponible"
+                                        },
+                                        "mensaje": {
+                                            "type": "string",
+                                            "const": "No se pudo eliminar el lote; reintent\u00e1. Si no vas a eliminarlo, regener\u00e1 los tokens de sus sensores: pudieron quedar revocados."
+                                        },
+                                        "detalles": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "codigo",
+                                        "mensaje",
+                                        "detalles"
                                     ]
                                 }
                             }
@@ -2712,6 +3245,23 @@
                                                                     "mensaje": {
                                                                         "type": "string",
                                                                         "const": "Esa secuencia ya existe con otros datos"
+                                                                    }
+                                                                },
+                                                                "required": [
+                                                                    "codigo",
+                                                                    "mensaje"
+                                                                ]
+                                                            },
+                                                            {
+                                                                "type": "object",
+                                                                "properties": {
+                                                                    "codigo": {
+                                                                        "type": "string",
+                                                                        "const": "sin_permiso"
+                                                                    },
+                                                                    "mensaje": {
+                                                                        "type": "string",
+                                                                        "const": "El dispositivo no pertenece a una estancia activa"
                                                                     }
                                                                 },
                                                                 "required": [

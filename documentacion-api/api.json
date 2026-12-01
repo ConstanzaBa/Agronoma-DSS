@@ -31,12 +31,53 @@
                                                 "degradado"
                                             ]
                                         },
+                                        "verificado_en": {
+                                            "type": "string"
+                                        },
+                                        "alcance": {
+                                            "type": "string",
+                                            "const": "Ping a /health/ready de cada servicio (sin secreto) y estado del circuito local de esta instancia. No verifica el flujo autenticado, el secreto compartido ni la l\u00f3gica de negocio."
+                                        },
+                                        "gateway": {
+                                            "type": "object",
+                                            "properties": {
+                                                "estado": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "ok",
+                                                        "error"
+                                                    ]
+                                                },
+                                                "configuracion": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "ok",
+                                                        "incompleta"
+                                                    ]
+                                                },
+                                                "cache": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "ok",
+                                                        "error"
+                                                    ]
+                                                }
+                                            },
+                                            "required": [
+                                                "estado",
+                                                "configuracion",
+                                                "cache"
+                                            ]
+                                        },
                                         "servicios": {
                                             "type": "string"
                                         }
                                     },
                                     "required": [
                                         "general",
+                                        "verificado_en",
+                                        "alcance",
+                                        "gateway",
                                         "servicios"
                                     ]
                                 }
@@ -77,7 +118,7 @@
         "/auth/registro": {
             "post": {
                 "operationId": "proxy.publico_0",
-                "summary": "Rutas sin token: `POST /v1/auth/{registro,login,contratacion}` (y la bandeja simulada de la demo)",
+                "summary": "Rutas sin token: `POST /v1/auth/{registro,login,contratacion}`",
                 "tags": [
                     "Proxy"
                 ],
@@ -151,93 +192,9 @@
         "/auth/contratacion": {
             "post": {
                 "operationId": "proxy.publico_1",
-                "summary": "Rutas sin token: `POST /v1/auth/{registro,login,contratacion}` (y la bandeja simulada de la demo)",
+                "summary": "Rutas sin token: `POST /v1/auth/{registro,login,contratacion}`",
                 "tags": [
                     "Proxy"
-                ],
-                "responses": {
-                    "503": {
-                        "description": "",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "anyOf": [
-                                        {
-                                            "type": "object",
-                                            "properties": {
-                                                "codigo": {
-                                                    "type": "string",
-                                                    "const": "servicio_no_disponible"
-                                                },
-                                                "mensaje": {
-                                                    "type": "string",
-                                                    "const": "El servicio auth no responde"
-                                                },
-                                                "detalles": {
-                                                    "type": "string"
-                                                }
-                                            },
-                                            "required": [
-                                                "codigo",
-                                                "mensaje",
-                                                "detalles"
-                                            ]
-                                        },
-                                        {
-                                            "type": "object",
-                                            "properties": {
-                                                "codigo": {
-                                                    "type": "string",
-                                                    "const": "servicio_no_disponible"
-                                                },
-                                                "mensaje": {
-                                                    "type": "string",
-                                                    "const": "El servicio auth no est\u00e1 disponible"
-                                                },
-                                                "detalles": {
-                                                    "type": "string"
-                                                }
-                                            },
-                                            "required": [
-                                                "codigo",
-                                                "mensaje",
-                                                "detalles"
-                                            ]
-                                        }
-                                    ]
-                                }
-                            }
-                        }
-                    },
-                    "200": {
-                        "description": "",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "string"
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/auth/correo-simulado/{token}": {
-            "get": {
-                "operationId": "proxy.correoSimulado",
-                "summary": "`GET /v1/auth/correo-simulado/{token}`: bandeja simulada de la demo (Auth decide si est\u00e1 habilitada)",
-                "tags": [
-                    "Proxy"
-                ],
-                "parameters": [
-                    {
-                        "name": "token",
-                        "in": "path",
-                        "required": true,
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
                 ],
                 "responses": {
                     "503": {
@@ -308,8 +265,8 @@
         },
         "/auth/login": {
             "post": {
-                "operationId": "proxy.publico_3",
-                "summary": "Rutas sin token: `POST /v1/auth/{registro,login,contratacion}` (y la bandeja simulada de la demo)",
+                "operationId": "proxy.publico_2",
+                "summary": "Rutas sin token: `POST /v1/auth/{registro,login,contratacion}`",
                 "tags": [
                     "Proxy"
                 ],
@@ -573,6 +530,7 @@
         "/resumen": {
             "get": {
                 "operationId": "resumen.show",
+                "summary": "Siempre 200 con {lotes, silos, alertas, parcial, omisiones}. Un bloque es el JSON del servicio o null.\n`omisiones` explica todo lo que falta o est\u00e1 incompleto; `parcial` es true si hay alguna",
                 "tags": [
                     "Resumen"
                 ],
