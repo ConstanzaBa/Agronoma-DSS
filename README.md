@@ -1,91 +1,415 @@
 # Agrónoma DSS
 
-Agrónoma es un **Sistema de Soporte a la Toma de Decisiones (DSS)** orientado a productores agropecuarios.
+Agrónoma es un **Sistema de Soporte a la Toma de Decisiones (DSS)** orientado a productores agropecuarios. La plataforma integra información de campo, telemetría, clima, almacenamiento y mercado para generar **indicadores, alertas y recomendaciones explicables y trazables**, orientadas a facilitar decisiones operativas y comerciales.
 
-El sistema integra información productiva, telemetría de campo, condiciones meteorológicas, almacenamiento de granos y datos de mercado para facilitar el seguimiento de la explotación y apoyar decisiones comerciales.
+- Aplicación: [https://agronoma.site](https://agronoma.site)
+- API Gateway: [https://api.agronoma.site/v1](https://api.agronoma.site/v1)
+- Documentación de APIs: `documentacion-api/`
+- Documentación académica: `docs/`
+- DER: [https://dbdiagram.io/d/Agronoma-6ad3c942fe5cc8bda2e64285](https://dbdiagram.io/d/Agronoma-6ad3c942fe5cc8bda2e64285)
 
-🌐 **Aplicación:** https://agronoma.site  
-🔗 **API Gateway:** https://api.agronoma.site/v1  
-📚 **Documentación académica:** [`/docs`](./docs/)  
-📖 **Documentación de APIs:** [`/documentacion-api`](./documentacion-api/)
+## Proyecto académico
+
+Agrónoma fue desarrollado en el marco de la materia **Programación Distribuida y Componentes**.
+
+**Integrantes:**
+
+- Constanza Baigorria
+- Valentina Rosales Mercado
+
+## Problema que resuelve
+
+La información necesaria para tomar decisiones agropecuarias suele encontrarse distribuida entre planillas, registros manuales y distintas fuentes externas. Datos como la humedad del suelo, las precipitaciones, la temperatura, el stock de los silos, las cotizaciones de granos y el tipo de cambio deben analizarse de manera conjunta para obtener información útil.
+
+Agrónoma centraliza estos datos, los relaciona entre sí y aplica reglas de negocio explícitas para transformarlos en **indicadores, alertas y recomendaciones**. De esta manera, la plataforma permite identificar situaciones que requieren atención, como la necesidad de riego o intervención, posibles riesgos asociados al almacenamiento y oportunidades de comercialización.
+
+**Objetivo general:** desarrollar una plataforma distribuida, segura y escalable, organizada en servicios independientes, que facilite la toma de decisiones agropecuarias mediante información integrada, reglas transparentes y resultados trazables.
 
 ## Funcionalidades principales
 
-Agrónoma permite:
-
-- contratar un plan de forma simulada y crear la cuenta del productor;
-- incorporar empleados mediante códigos de registro asociados a un establecimiento;
-- gestionar establecimientos rurales y lotes;
-- administrar dispositivos y lecturas de sensores;
-- registrar precipitaciones y consultar información meteorológica;
-- administrar silos y movimientos de stock;
-- consultar cotizaciones de soja, maíz y trigo;
-- consultar el tipo de cambio;
-- gestionar precios de insumos;
-- calcular margen por hectárea;
-- obtener un índice de oportunidad de venta;
-- configurar objetivos de precio;
-- generar alertas a partir de información proveniente de diferentes dominios;
-- consultar alertas desde el frontend.
+- **Cuentas y usuarios:** contratación simulada de planes, creación de la cuenta con su administrador, primer ingreso obligatorio, perfil, cambio y recuperación de contraseña.
+- **Empleados:** incorporación mediante códigos de estancia con vencimiento, de un solo uso.
+- **Campo:** gestión de establecimientos (estancias), lotes, sensores, lecturas y registros de lluvia. Las lecturas son idempotentes y toleran llegar fuera de orden. Incluye una simulación de sensores para el administrador, cuando está habilitada.
+- **Clima:** consulta de clima y pronóstico mediante Open-Meteo, con respaldo en el último dato almacenado ante indisponibilidad del servicio externo.
+- **Silos:** gestión de silos y silobolsas, mediciones de temperatura y humedad, movimientos de entrada y salida, capacidad y stock derivado, con control de concurrencia e idempotencia.
+- **Mercado:** cotizaciones de soja, maíz y trigo, tipo de cambio e insumos; margen por hectárea por cuenta; **índice de oportunidad de venta** con historial y reglas explicables.
+- **Alertas:** generación de alertas a partir de eventos de Campo, Silos y Mercado; objetivos de precio por cuenta; ciclo de vida de la alerta (`active` → `attended` → `resolved`); consulta por API, distribución en tiempo real mediante **Server-Sent Events (SSE)** y envío opcional por correo electrónico.
+- **Tablero agregado:** el Gateway ofrece un resumen de lotes, silos y alertas activas en una sola consulta (`/v1/resumen`).
 
 ## Arquitectura
 
-Agrónoma utiliza una **infraestructura distribuida** y una organización del backend basada en **microservicios por dominio**.
+```
+Frontend React
+      |
+      v
+API Gateway
+      |
+      +--> Auth
+      +--> Campo
+      +--> Silos
+      +--> Mercado
+      +--> Alertas
+```
 
-El frontend no accede directamente a los servicios internos.
+El frontend consume exclusivamente el **API Gateway**, que es la única puerta de entrada pública del backend y mantiene desacoplados los servicios internos.
 
-Todas las operaciones provenientes del frontend ingresan mediante el servicio `api`, que funciona como **API Gateway**.
+La plataforma está organizada en servicios independientes, cada uno con una responsabilidad delimitada y **su propia base de datos MySQL/MariaDB**. El Gateway no posee base de datos: solo mantiene estado efímero en caché (identidad de tokens, estado de circuit breakers y contadores de rate limit), que puede reiniciarse sin pérdida.
 
-La arquitectura general es:
+Los servicios no comparten tablas ni credenciales de base de datos, y no realizan `JOIN` entre bases. Las relaciones entre dominios se representan mediante **referencias lógicas**, como `cuenta_id`, `establecimiento_id`, `usuario_id` y `tipo_cultivo_id`. Cuando una operación requiere información de otro dominio, se consulta mediante las APIs correspondientes.
 
-Frontend React  
-↓  
-API Gateway (`api`)  
-↓  
-`auth` · `campo` · `silos` · `mercado` · `alertas`
+Los eventos fluyen en un solo sentido, de los productores hacia Alertas:
 
-Cada servicio posee una responsabilidad específica y mantiene su propia persistencia cuando corresponde.
-
-Los servicios no realizan `JOIN` sobre tablas pertenecientes a otros dominios ni utilizan las credenciales de las bases de datos de otros servicios.
-
-Las relaciones entre dominios se mantienen mediante referencias lógicas (identificadores como `usuario_id`, `cuenta_id` o `establecimiento_id`). No existen claves foráneas entre bases de microservicios diferentes: cuando un servicio necesita información de otro, la solicita mediante endpoints internos protegidos.
-
-## Modelo de cuenta
-
-La unidad principal de aislamiento funcional es la **cuenta**.
-
-Cada contratación crea un único usuario administrador (rol `admin`), una única cuenta asociada a ese administrador y un plan asociado a la cuenta. El administrador y la persona que contrata son la misma figura; no existe un "administrador principal" distinto.
-
-Los planes definidos por el sistema son `core`, `pro` y `enterprise`, y sus límites se aplican sobre los recursos de la cuenta (estancias, lotes, sensores y empleados). Según el catálogo `planes.php` (valores configurables sin tocar código; el propio archivo los marca como provisorios hasta definir la configuración final): `core` admite 1 estancia, 5 lotes, 10 sensores y 2 empleados; `pro`, 5, 50, 100 y 10; `enterprise` no tiene límites. El administrador consulta plan, límites y uso en `GET /v1/campo/cuenta` y puede cambiar de plan de forma simulada; un plan menor se rechaza si el uso actual no cabe en él.
-
-El modelo resultante es:
-
-cuenta → administrador / empleados → establecimientos y recursos dependientes
-
-- El **administrador** pertenece a una cuenta, administra sus recursos y no está limitado a un único establecimiento.
-- El **empleado** pertenece a la cuenta del administrador que lo incorpora, queda asociado a un único establecimiento, conserva su rol funcional y solo opera sobre los recursos permitidos de ese establecimiento.
+```
+Campo ----+
+Silos ----+--> outbox --> RabbitMQ (o HTTP) --> Alertas --> alertas / SSE / correo
+Mercado --+
+```
 
 ## Servicios
 
-| Servicio  | Responsabilidad                                                                                                                                      |
-| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `api`     | API Gateway, autenticación de solicitudes, resolución del contexto de usuario, CORS, rate limiting, routing, circuit breaker y fachada `/v1/resumen` |
-| `auth`    | Usuarios, roles, login, contratación simulada, primer ingreso, perfil, registro de empleados y tokens de acceso                                      |
-| `campo`   | Cuentas, planes, establecimientos, lotes, dispositivos, lecturas, clima, códigos de registro, empleados y contexto de usuario                        |
-| `silos`   | Silos, stock, mediciones y movimientos, aislados por cuenta y establecimiento, con control concurrente del stock                                     |
-| `mercado` | Cotizaciones, divisas, insumos, supuestos, margen e índice de oportunidad de venta                                                                   |
-| `alertas` | Procesamiento de eventos, reglas, alertas, objetivos de precio y notificaciones                                                                      |
-| `front`   | Aplicación React utilizada por el usuario                                                                                                            |
+| Servicio | Responsabilidad principal |
+|---|---|
+| `api` | API Gateway. Valida tokens con Auth, resuelve identidad y contexto, construye las cabeceras internas, enruta a los cinco servicios, aplica CORS, rate limiting, timeouts, reintentos de `GET` y circuit breaker, emite el Request ID, bloquea `/interno/*`, sirve el proxy SSE y expone `/v1/resumen` y `/v1/estado`. Sin base de datos ni reglas de negocio. |
+| `auth` | Identidad de personas y dispositivos: usuarios, login, tokens propios (de persona y de dispositivo), validación de tokens para otros servicios, contratación, primer ingreso, perfil, cambio y recuperación de contraseña, y registro de empleados. |
+| `campo` | Dueño de la cuenta (plan y límites), estancias, lotes, empleados y su asignación, códigos de estancia, sensores, lecturas, lluvia, clima y catálogo de cultivos. Es la **autoridad de contexto** (cuenta, rol y estancia de cada usuario). |
+| `silos` | Silos, mediciones de temperatura y humedad, movimientos y stock, con control de concurrencia. Ofrece un resumen interno por silo. |
+| `mercado` | Cotizaciones, divisas e insumos (datos globales); supuestos de margen, margen por hectárea e índice de oportunidad de venta (datos privados por cuenta); webhook de cotizaciones. |
+| `alertas` | Procesamiento de eventos, evaluación de reglas, generación y gestión de alertas, objetivos de precio, feed SSE y envío opcional de correo. |
+| `front` | Aplicación web desarrollada con React. |
 
-## Tecnologías principales
+### Modelo de cuenta
+
+La **cuenta** es la unidad principal de aislamiento de datos y pertenece al dominio de Campo; Auth solo conserva la referencia lógica en el usuario administrador.
+
+Cada contratación crea una cuenta junto con su administrador (uno por cuenta). El administrador no es un empleado: no consume cupo y tiene permisos administrativos sobre todos los recursos de su cuenta.
+
+Los empleados se incorporan mediante un **código de estancia** generado por el administrador. El código es aleatorio, de un solo uso, revocable y con vencimiento; se guarda únicamente como huella (HMAC-SHA256) y se muestra una sola vez, al crearlo. La cuenta y la estancia del empleado se determinan a partir del código, por lo que el cliente no puede elegirlas durante el registro.
+
+Una **estancia** representa un establecimiento perteneciente a una cuenta. Los empleados operan solo sobre la estancia a la que fueron asignados; el administrador accede a todas las de su cuenta. La baja de una estancia o de un empleado es lógica y se coordina con Auth (Auth primero, Campo después).
+
+Campo resuelve el contexto de acceso a partir de su propia base en cada pedido:
+
+```
+{ usuario_id, cuenta_id, rol, establecimiento_id }
+```
+
+(`establecimiento_id` es nulo para el administrador.) Los demás servicios reciben este contexto ya resuelto y lo usan para validar cuenta y, cuando corresponde, estancia.
+
+### Planes y límites
+
+| Plan | Estancias | Lotes | Sensores | Empleados |
+|---|---|---|---|---|
+| `core` | 1 | 5 | 10 | 2 |
+| `pro` | 5 | 50 | 100 | 10 |
+| `enterprise` | Sin límite | Sin límite | Sin límite | Sin límite |
+
+Los límites son definidos y aplicados por Campo (`403 limite_plan` al excederlos). El cambio de plan es simulado: un cambio a un plan inferior (**downgrade**) se rechaza cuando el uso actual supera algún límite del nuevo plan (`409 plan_incompatible`), de modo que una cuenta nunca queda inconsistente con su plan.
+
+## API Gateway
+
+El Gateway concentra la seguridad de borde y la contención de fallos:
+
+- **Autenticación:** valida cada Bearer token con Auth. Solo un `401 token_invalido` de Auth cierra la sesión; cualquier otro fallo de Auth produce `503`.
+- **Identidad y contexto:** reconstruye desde cero las cabeceras `X-*` hacia los servicios; ninguna cabecera del cliente se copia. Para Silos, Mercado y Alertas (y para `/v1/resumen`) pide además el contexto de cuenta y estancia a Campo en cada pedido, sin caché y con falla cerrada.
+- **Rutas:** tres rutas públicas (`login`, `registro`, `contratacion`); el resto exige Bearer. Las rutas de negocio siguen el esquema `/v1/{servicio}/{ruta}`.
+- **Aislamiento de rutas internas:** cualquier ruta con el segmento `interno` (o intentos de evasión) responde `404` y no se reenvía.
+- **Tokens de dispositivo:** el Gateway aplica sus permisos y solo les permite `POST /v1/campo/lecturas`.
+- **Primer ingreso:** mientras esté pendiente, solo se permite consultar la identidad, completar el primer ingreso y cerrar sesión.
+- **Rate limiting:** por IP en las rutas públicas, por persona o dispositivo en las autenticadas, y un límite específico para tokens rechazados por Auth. Responde `429` con `Retry-After`.
+- **Resiliencia:** timeouts por servicio, reintento solo de `GET` (nunca tras agotar un timeout) y circuit breaker por servicio (ver [Tolerancia a fallos](#tolerancia-a-fallos-y-consistencia)).
+- **Request ID:** el Gateway genera siempre un UUID por pedido y lo propaga a los servicios, a los logs y a la respuesta.
+- **Fachadas propias:** `GET /v1/resumen` (consulta en paralelo lotes, silos y alertas activas; siempre responde con `parcial` y `omisiones` si algún bloque falla), `GET /v1/estado` (diagnóstico, deshabilitado por defecto y solo para administradores) y el proxy SSE de Alertas.
+- **Sin autorización de negocio:** la autorización fina por rol y recurso la deciden los servicios.
+
+## Autenticación y autorización
+
+Auth es responsable de la autenticación y de la emisión y revocación de tokens.
+
+Los tokens son **Bearer opacos** y Auth almacena únicamente su hash SHA-256. Existen dos tipos:
+
+- **Tokens de persona:** vigencia de 24 horas, sin refresh; admiten múltiples sesiones.
+- **Tokens de dispositivo (sensor):** poseen únicamente el permiso `lecturas:crear`, no vencen automáticamente, hay uno por dispositivo (emitir uno nuevo reemplaza al anterior) y pueden revocarse y regenerarse. Campo los solicita a Auth al dar de alta un sensor y los revoca al eliminar un lote o dar de baja una estancia.
+
+El inicio de sesión limita los intentos fallidos (por correo e IP) para reducir el riesgo de fuerza bruta.
+
+El **Gateway** mantiene una caché de corta duración de la validación (60 s para personas, 5 s para dispositivos; no se cachea una identidad con primer ingreso pendiente, y el logout borra la entrada). Una vez validada la identidad, construye las cabeceras internas. Los servicios de negocio confían únicamente en esas cabeceras y realizan sus propias validaciones de aislamiento: Silos, Mercado y Alertas filtran por cuenta y, para empleados, por estancia; Campo no usa las cabeceras de contexto y recalcula el contexto desde su base a partir del usuario.
+
+Este esquema impide que un cliente falsifique `usuario_id`, `cuenta_id` o `establecimiento_id` mediante cabeceras HTTP.
+
+### Roles y registro de empleados
+
+El administrador de una cuenta **solo puede crearse mediante el proceso de contratación**. El endpoint `/registro` está reservado para la incorporación de empleados con código de estancia.
+
+Los roles de empleado son:
+
+- productor
+- ingeniero_agronomo
+- asesor_tecnico
+- contratista
+- otro
+
+El rol funcional es una etiqueta inmutable: **no otorga permisos distintos** entre empleados. Los servicios solo distinguen entre administrador y no administrador.
+
+## Contratación, correo y primer ingreso
+
+La contratación es simulada y no utiliza una pasarela de pagos.
+
+Durante el proceso, Auth crea al administrador con una contraseña temporal y solicita a Campo la creación de la cuenta. Una vez confirmada, se envía un correo de bienvenida con **Laravel Mail**. La operación se trata como una transacción distribuida con compensación: si el correo falla, la contratación se anula (se elimina el usuario y se compensa en Campo) y responde `503`.
+
+Por ello, la contratación y la recuperación de contraseña requieren un transporte de correo real: con el mailer `log` o `array` ambas responden `503`.
+
+El administrador se crea con `primer_ingreso_pendiente = true` y debe completar el primer ingreso con una contraseña **distinta de la temporal**.
+
+**Contraseñas:** el cambio exige la contraseña actual y cierra las demás sesiones. La recuperación envía por correo un token de un solo uso con vigencia limitada; el pedido siempre responde `202` (sin revelar si el correo existe), se procesa después de responder y, al restablecer, cierra todas las sesiones. Ambos flujos tienen límite de intentos.
+
+## Comunicación entre componentes
+
+Las operaciones sincrónicas usan **HTTP/REST**. La comunicación orientada a eventos usa **RabbitMQ** como transporte principal, con **HTTP como respaldo**. Alertas procesa los eventos de forma asíncrona y expone un canal **SSE** hacia el frontend.
+
+### REST y APIs internas
+
+Las rutas públicas consumidas por el frontend siguen el esquema:
+
+```
+/v1/{servicio}/{ruta}
+```
+
+Las rutas `/interno/*` están destinadas a la coordinación entre servicios y a las tareas periódicas: obtención de contexto, validación de pertenencia de una estancia, validación de tokens, gestión de tokens de dispositivo, compensaciones, entrega de eventos, resumen de silo, procesamiento de la cola de Alertas y actualización de precios.
+
+Están protegidas con `X-Gateway-Secret` y **no se exponen por el proxy del Gateway**. Los servicios adoptan el `X-Request-Id` recibido únicamente cuando el pedido trae un secreto válido y el identificador tiene formato seguro; de lo contrario, generan uno propio. Se registra en los logs y se propaga entre servicios para trazar una solicitud distribuida.
+
+Dependencias síncronas entre servicios:
+
+| Origen | Destino | Para qué |
+|---|---|---|
+| Gateway | Auth | Validar tokens |
+| Gateway | Campo | Resolver el contexto de cuenta y estancia |
+| Auth | Campo | Crear la cuenta, registrar empleados y compensar |
+| Campo | Auth | Emitir y revocar tokens de dispositivo, desactivar usuarios |
+| Silos | Campo | Validar la estancia y el cultivo al crear o editar silos |
+| Mercado | Silos | Obtener el resumen del silo para calcular el índice |
+| Mercado | Campo | Catálogo de cultivos (con caché y última copia buena) |
+| Alertas | Auth | Resolver el destinatario del correo |
+
+### Comunicación orientada a eventos
+
+Campo, Silos y Mercado publican eventos que consume Alertas.
+
+| Evento | Productor | Routing key |
+|---|---|---|
+| `lectura_recibida` | Campo | `lectura.recibida` |
+| `silo_temperatura` | Silos | `silo.temperatura` |
+| `cotizacion_actualizada` | Mercado | `cotizacion.actualizada` |
+| `indice_venta_calculado` | Mercado | `indice.venta` |
+
+Los eventos usan el contrato **v2**:
+
+```
+{
+  event_id,
+  tipo,
+  version: 2,
+  ocurrido_en,
+  datos
+}
+```
+
+`event_id` es un UUID que identifica al evento y habilita la deduplicación. Alertas identifica el evento por `tipo` y verifica que la routing key del transporte corresponda. Dentro de `datos` viajan:
+
+- `cuenta_id`;
+- `establecimiento_id`, excepto en `cotizacion_actualizada`, que es un evento global;
+- `actor_usuario_id`, informativo;
+- `destinatario_usuario_id`, donde `null` indica que el evento corresponde a toda la cuenta o estancia.
+
+Alertas mantiene compatibilidad de lectura con eventos v1, que normaliza a la forma actual.
+
+## Outbox y entrega de eventos
+
+Campo, Silos y Mercado usan el patrón **Transactional Outbox**: cada evento se inserta en la tabla `eventos_salida` **dentro de la misma transacción de base de datos que modifica el estado de negocio**.
+
+```
+Transacción de negocio
+        |
+        +--> cambio de estado
+        |
+        +--> evento en eventos_salida
+        |
+        v
+      COMMIT
+        |
+        v
+   despacho posterior
+```
+
+El evento no depende de que RabbitMQ o Alertas estén disponibles durante la operación original: el despacho ocurre después. Se dispara tras responder el pedido que generó el evento y mediante un **cron HTTP externo** que invoca `POST /interno/despachar-eventos` en cada productor.
+
+Estados del evento:
+
+```
+pendiente
+    |
+    +--> enviado
+    |
+    +--> fallido
+```
+
+Los envíos fallidos se reintentan con backoff creciente, hasta 8 intentos por defecto. Siempre se reenvía el mismo `event_id`. Un evento pasa a `fallido` tras agotar los intentos o ante un rechazo definitivo del receptor (HTTP `400` o `422`). Los eventos `fallido` **no se reencolan solos**: se recuperan manualmente con `reencolar_fallidos` en el mismo endpoint de despacho.
+
+La garantía del productor es **at-least-once**: mientras el evento esté en la outbox, el sistema intenta entregarlo. No se garantiza entrega exactamente una vez, por eso Alertas deduplica mediante `event_id`.
+
+## RabbitMQ / CloudAMQP
+
+El transporte principal es **RabbitMQ** (CloudAMQP) cuando `COLA_DRIVER=rabbitmq`:
+
+```
+Exchange: agrotech.eventos
+Queue:    alertas.eventos
+```
+
+La topología (exchange, cola y bindings) se declara en el broker, no en los servicios. Los productores publican mediante la API HTTP de gestión de RabbitMQ y consideran exitosa la publicación solo si el broker confirma que el mensaje fue **enrutado**. Alertas lee la cola mediante esa misma API: no mantiene un consumidor permanente.
+
+## Fallback HTTP
+
+Si RabbitMQ falla, rechaza el mensaje o no lo enruta, el productor envía el mismo evento por HTTP a:
+
+```
+POST /api/v1/interno/eventos
+```
+
+Si ambos canales fallan, el evento queda `pendiente` y se reintenta con backoff. Con cualquier valor de `COLA_DRIVER` distinto de `rabbitmq`, se usa únicamente HTTP. Mercado protege ambos canales con circuit breakers propios.
+
+## Procesamiento de eventos en Alertas
+
+Alertas es la única consumidora de los eventos. Los eventos recibidos por RabbitMQ o por HTTP convergen en una **cola Laravel respaldada por base de datos** (tablas `jobs` y `failed_jobs`) como jobs `ProcesarEvento`, con 3 intentos por job y backoff creciente. Si un mensaje no puede encolarse, queda registrado en `failed_jobs`.
+
+No hay un worker permanente: la cola se drena en pasadas acotadas, protegidas por un candado para evitar ejecuciones superpuestas. Una pasada lee mensajes de RabbitMQ (si corresponde), procesa los jobs pendientes y realiza una purga diaria de la tabla de eventos procesados. Se dispara:
+
+1. Tras `POST /interno/eventos`, unos segundos después de responder.
+2. Con `POST /interno/procesar-cola`, que permite además recuperar selectivamente trabajos de `failed_jobs` (nunca eventos inválidos ni correos).
+3. Mediante el comando programado `alertas:drenar`, si se ejecuta el Scheduler de Laravel.
+
+### Consistencia e idempotencia
+
+Cada evento se procesa en una única transacción que registra el `event_id`, avanza el control de orden y crea o escala las alertas; si algo falla, se revierte y el evento puede reprocesarse. Un `event_id` repetido se descarta sin error.
+
+Además, Alertas mantiene el orden **por entidad** (lote, silo, índice, cotización): un evento anterior al último aplicado se descarta como obsoleto, sin alerta ni error. Esto evita que reintentos o desorden produzcan alertas repetidas o reviertan el estado.
+
+Existe una limitación deliberada en la lectura de RabbitMQ: los mensajes se retiran del broker (`ack_requeue_false`) antes de persistirse como jobs. Si falla esa persistencia, el mensaje puede perderse o quedar en `failed_jobs`, y no se republica. El sistema prioriza **at-least-once en el productor y procesamiento idempotente en Alertas**, sin garantía absoluta de entrega.
+
+## Server-Sent Events
+
+Alertas expone un feed SSE para notificar al frontend. Es una **notificación, no un registro**: la fuente de verdad es la API REST.
+
+El endpoint público, a través del Gateway, es:
+
+```
+GET /v1/alertas/alertas/feed
+Authorization: Bearer <token>
+```
+
+Como el flujo usa Bearer token, el frontend lo consume con `fetch` y lectura del stream en lugar de `EventSource`, que no admite cabeceras personalizadas.
+
+- **Duración acotada:** cada conexión dura unos 25 s en Alertas y hasta 35 s en el Gateway; el cliente reconecta.
+- **Reanudación:** el cursor se fija con `Last-Event-ID` (o `desde_id`).
+- **Eventos del feed:** `sync` al abrir, con el cursor y la ventana de escalados; `alerta` para alertas nuevas (el único que avanza `Last-Event-ID`); `alerta_escalada` cuando una alerta activa sube de severidad (ventana de 30 s al abrir, sin `id`); y mensajes `keep-alive` periódicos.
+- **Sin cambios de estado:** el feed no informa atenciones ni resoluciones; los clientes convergen por REST.
+- **Errores:** antes de iniciar el flujo, el Gateway responde errores HTTP reales; ya iniciado, emite un único `event: error` terminal y cierra la conexión.
+
+```
+retry: 3000
+: keep-alive
+
+id: <id>
+event: alerta
+data: <json>
+```
+
+Por esto el frontend combina SSE con **polling REST**, que además refresca el estado de las alertas existentes. Si el feed no está disponible, el cliente continúa solo con polling.
+
+## Webhook de Mercado
+
+Mercado expone un webhook para que un proveedor externo envíe cotizaciones:
+
+```
+POST /api/v1/webhooks/cotizaciones
+```
+
+Está **fuera del API Gateway** porque lo invoca un sistema externo, por lo que se autentica por el contenido y no por identidad de usuario:
+
+- **HMAC-SHA256** sobre el cuerpo HTTP original, recibido en `X-Firma`; se valida antes de interpretar el JSON.
+- **`timestamp` firmado** dentro del cuerpo, con una ventana de validez y una tolerancia limitada hacia el futuro.
+- **Rate limiting por IP.**
+- **Validación** de fecha, precio y cultivo (contra el catálogo de Campo) antes de consumir el `event_id`.
+- **Deduplicación atómica** por `event_id`: la cotización, el evento de outbox y el marcado como procesado se confirman en una única transacción, por lo que los reintentos del proveedor no se procesan dos veces.
+
+Las cotizaciones recibidas por esta vía se guardan con fuente `webhook` y publican `cotizacion_actualizada`.
+
+## DSS
+
+Agrónoma implementa un **DSS basado en reglas de negocio y ponderaciones explícitas**. No se utiliza Machine Learning: cada decisión puede inspeccionarse, explicarse y reproducirse a partir de los datos de entrada y las reglas aplicadas.
+
+### Datos y precios
+
+Los datos de Mercado se dividen en **globales** (cotizaciones, divisas, insumos: los lee cualquier usuario autenticado y ninguna cuenta los escribe) y **privados** (supuestos de margen e índice de venta: solo administrador, aislados por cuenta).
+
+Los precios provienen de proveedores externos (granos.ar y DolarAPI), del webhook firmado y de carga manual por rutas internas (insumos y dólar). Cuando hay varias fuentes para el mismo dato, prevalece `manual`, luego `webhook` y luego `api`. Las respuestas indican la `fuente` y si el dato está `desactualizada`. Las rutas públicas de escritura de datos globales responden siempre `403 dato_global`.
+
+### Reglas de alertas
+
+Las reglas son globales y se cargan por seeders (no se editan por API). Cada tipo de alerta se emite con severidad `critical`, `warning` o `info`, y para cada tipo y entidad existe como máximo **una alerta activa**: una nueva evaluación puede escalarla a una severidad mayor, nunca degradarla.
+
+| Regla | Origen | Criterio |
+|---|---|---|
+| `moisture` | Lectura de sensor | Humedad del suelo: `< 15 %` crítica, `< 25 %` advertencia |
+| `no_rain` | Lectura de sensor | 15 días o más sin lluvia registrada manualmente: advertencia |
+| `silo_temp` | Medición de silo | Temperatura del núcleo por encima del límite del silo: advertencia; más de 5 °C por encima: crítica |
+| `market` | Índice de venta | Veredicto `sell`: informativa |
+| `price_target` | Cotización | Cotización que cumple el objetivo de precio de la cuenta: informativa, con enfriamiento de 24 h |
+
+Las alertas `market` y `price_target` son visibles solo para el administrador. Las lecturas simuladas generan alertas pero no envían correo.
+
+### Índice de oportunidad de venta
+
+Mercado calcula, para un silo, un puntaje de `0` a `100` como suma de cinco reglas ponderadas, cada una con su resultado y una pista:
+
+| Regla | Peso |
+|---|---|
+| Margen por hectárea | 25 |
+| Tendencia de precio (último precio vs. promedio de 30 días) | 25 |
+| Humedad del grano (≤ límite del cultivo) | 20 |
+| Temperatura del núcleo (≤ límite del silo) | 15 |
+| Stock disponible | 15 |
+
+```
+0 ─────────────────────────────────────────── 100
+        wait (< 50)   review (≥ 50)   sell (≥ 80)
+```
+
+El veredicto es `wait` siempre que no haya stock, y `sell` exige que pasen tanto el margen como la tendencia. El resultado incluye las reglas aplicadas, lo que permite explicar y auditar cada recomendación.
+
+El margen por hectárea se calcula a partir de supuestos por cuenta y cultivo: ingreso bruto, retenciones, costos directos, fertilizante y comerciales.
+
+### Persistencia e idempotencia del índice
+
+```
+GET  → consultar el último resultado persistido
+POST → calcular y persistir un nuevo resultado
+```
+
+El `GET` solo consulta: no recalcula, no llama a otros servicios ni genera eventos. El `POST` usa una `clave_idempotencia` (UUID): repetir la misma operación devuelve el resultado ya guardado sin duplicar filas ni volver a publicar eventos, y reutilizar la clave en otro silo responde `409`. El cálculo no espera a los proveedores de precios.
+
+## Tecnologías
 
 ### Backend
 
-- PHP
-- Laravel
-- MySQL
-- API REST
-- JSON
+- PHP / Laravel
+- MySQL / MariaDB
+- REST / JSON
+- Scramble (OpenAPI)
+- RabbitMQ mediante CloudAMQP (API HTTP de gestión)
+- Laravel Queue (cola en base de datos) para el procesamiento interno de Alertas
+- Laravel Mail (SMTP)
+- Server-Sent Events (SSE)
 
 ### Frontend
 
@@ -93,309 +417,114 @@ cuenta → administrador / empleados → establecimientos y recursos dependiente
 - Vite
 - React Router
 - Tailwind CSS
-- Leaflet
-- React Leaflet
+- Leaflet / React Leaflet
 - Lucide React
 
 ### Integraciones externas
 
-- Open-Meteo para información meteorológica.
-- granos.ar para cotizaciones de granos.
-- DolarAPI para información del tipo de cambio.
-
-Agrónoma no utiliza precios simulados como fuente del DSS de mercado.
-
-## Comunicación entre componentes
-
-El sistema combina diferentes mecanismos de comunicación.
-
-### REST
-
-Se utiliza para las operaciones que requieren una respuesta inmediata.
-
-El frontend consume exclusivamente el API Gateway.
-
-Las rutas públicas siguen la estructura:
-
-`/v1/{servicio}/{ruta}`
-
-Por ejemplo:
-
-- `/v1/campo/establecimientos`
-- `/v1/silos/silos/1/stock`
-- `/v1/mercado/cotizaciones/ultima`
-- `/v1/alertas/alertas/feed`
-
-Las rutas `/interno/*` son APIs de coordinación entre servicios, protegidas mediante `X-Gateway-Secret`. No forman parte de la API pública y el Gateway impide su exposición.
-
-### Eventos
-
-Los servicios pueden publicar eventos que posteriormente son procesados por `alertas`.
-
-Este mecanismo evita que la operación que produce un evento necesite ejecutar también toda la lógica correspondiente a las alertas.
-
-### Server-Sent Events
-
-El frontend puede recibir actualizaciones de alertas mediante SSE.
-
-### Webhooks
-
-`mercado` dispone de un webhook protegido mediante firma HMAC para comunicaciones iniciadas externamente.
-
-## Autenticación
-
-Las operaciones protegidas utilizan un token Bearer:
-
-`Authorization: Bearer TOKEN`
-
-`auth` administra la identidad y los tokens.
-
-El API Gateway valida las solicitudes y transmite hacia los servicios únicamente la identidad obtenida durante la autenticación.
-
-Las rutas públicas (sin token) son `POST /v1/auth/contratacion`, `POST /v1/auth/login`, `POST /v1/auth/registro` (exclusivo para empleados) y la bandeja simulada de la demo (`GET /v1/auth/correo-simulado/{token}`, cuya habilitación decide `auth`). **No existe registro público para administradores**: el rol `admin` solo se obtiene a través de una contratación y nunca mediante el registro público.
-
-Los servicios internos no confían directamente en cabeceras de identidad enviadas por el cliente. Para `silos`, `mercado` y `alertas`, el Gateway resuelve el contexto consultando a `campo` en cada solicitud, sin caché, (`usuario_id`, `cuenta_id`, rol y, cuando corresponde, `establecimiento_id`) y lo propaga mediante cabeceras internas como `X-Usuario-Id`, `X-Cuenta-Id`, `X-Usuario-Rol` y `X-Establecimiento-Id`. Estas cabeceras son generadas por el backend y no pueden ser elegidas por el usuario desde el frontend.
-
-### Contratación simulada y primer ingreso
-
-La contratación es simulada porque Agrónoma es un proyecto académico: no existe integración con una pasarela de pago real.
-
-1. La persona contrata un plan y `auth` valida la contratación.
-2. `auth` crea un usuario `admin` con una contraseña temporal aleatoria, almacenada únicamente mediante hash.
-3. `auth` solicita a `campo` la creación de la cuenta y recibe su identificador.
-4. `auth` vincula lógicamente al administrador con esa cuenta.
-5. Se genera un correo simulado con las credenciales iniciales.
-
-Si falla la coordinación entre `auth` y `campo`, existen mecanismos de rollback/compensación para no dejar administradores o cuentas huérfanas.
-
-El administrador nace con `primer_ingreso_pendiente = true` y el login informa ese estado. Al completar el primer ingreso (datos requeridos y nueva contraseña) la contraseña temporal deja de servir. Luego puede consultar y modificar los datos permitidos desde "Mi perfil"; rol, cuenta y estado de primer ingreso no se modifican desde el perfil.
-
-El correo simulado no representa un servicio de email real. La bandeja demo está desactivada por defecto y se habilita en `auth` con la variable `DEMO_CORREO_SIMULADO=true`; cuando está habilitada utiliza un token aleatorio de lectura que no se conserva en texto plano.
-
-### Registro de empleados
-
-1. El administrador genera desde `campo` un código de registro asociado a un establecimiento de su propia cuenta.
-2. El empleado se registra utilizando ese código y `auth` crea el usuario con uno de los roles de empleado permitidos.
-3. `campo` valida el código y vincula al empleado con la cuenta y el establecimiento correspondientes.
-
-El cliente no decide `cuenta_id` ni puede asignarse otro establecimiento: cuenta y establecimiento salen del código. Los roles de empleado permitidos en el registro son `productor`, `ingeniero_agronomo`, `asesor_tecnico`, `contratista` y `otro`; `admin` es rechazado.
-
-Si `campo` falla durante el registro se hace rollback; si el resultado es incierto, se compensa en `campo` (el código vuelve a quedar activo). Los códigos pueden estar `activo`, `usado` o `revocado`.
-
-El administrador puede consultar los empleados de su cuenta y darlos de baja de forma lógica: primero se desactiva el usuario en `auth` y luego se da de baja en `campo`, lo que libera el cupo del plan.
+- **Open-Meteo:** clima y pronósticos.
+- **granos.ar:** cotizaciones de soja, maíz y trigo.
+- **DolarAPI:** tipo de cambio oficial.
 
 ## Seguridad
 
-Agrónoma aplica diferentes mecanismos de seguridad:
+La seguridad se distribuye entre el Gateway y los servicios de cada dominio.
 
-- HTTPS en producción;
-- contraseñas almacenadas mediante hash;
-- tokens almacenados mediante hash;
-- autorización según cuenta, rol y establecimiento;
-- aislamiento de recursos entre cuentas y validación de pertenencia;
-- secreto interno (`X-Gateway-Secret`) entre Gateway y servicios;
-- separación entre rutas públicas, autenticadas, administrativas e internas (`/interno/*`);
-- rate limiting;
-- CORS;
-- firma HMAC para el webhook;
-- timeouts;
-- circuit breakers;
-- idempotencia;
-- validación de entradas.
+- Contraseñas y tokens se almacenan solo como hash. Los tokens de persona vencen y todos son revocables.
+- Los tokens de dispositivo tienen mínimo privilegio (`lecturas:crear`), se aplican también en el Gateway con falla cerrada y se revocan antes de eliminar un lote o dar de baja una estancia.
+- El Gateway reconstruye las cabeceras de identidad y contexto: no se copia ninguna cabecera del cliente, ni siquiera el Request ID.
+- Campo es la autoridad de contexto y no confía en cabeceras de cuenta, rol o estancia.
+- Los servicios internos aceptan únicamente pedidos con `X-Gateway-Secret` (comparación en tiempo constante, falla cerrada) y el Gateway bloquea `/interno/*`.
+- Los recursos se aíslan por cuenta en todos los servicios y por estancia para empleados en Campo, Silos y Alertas. Un recurso ajeno se trata como inexistente (`404`); como excepción, el historial del índice de venta de un silo ajeno devuelve `200` con `data: []`.
+- El webhook de Mercado exige HMAC-SHA256, ventana temporal, rate limiting, validación de datos y deduplicación atómica; sus secretos son independientes de los demás.
+- Los códigos de estancia son aleatorios, de un solo uso, con vencimiento y revocables, y se guardan solo como huella.
+- Hay límites de intentos en login, cambio y recuperación de contraseña, y rate limiting por IP, persona y dispositivo en el Gateway.
+- Recuperación de contraseña con respuesta uniforme, token hasheado de un solo uso y cierre de sesiones.
+- CORS con orígenes permitidos explícitos.
+- Respuestas de error JSON uniformes (`{codigo, mensaje, detalles?}`) sin trazas ni credenciales, y logs sin información sensible.
 
-Las credenciales y secretos de producción deben mantenerse exclusivamente en variables de entorno y no deben almacenarse en el repositorio. En producción se utiliza `APP_DEBUG=false`.
+## Tolerancia a fallos y consistencia
 
-## Confiabilidad
-
-El sistema contempla fallos parciales propios de una arquitectura distribuida.
-
-Entre los mecanismos utilizados se encuentran:
-
-- health checks;
-- timeouts;
-- circuit breakers;
-- reintentos controlados;
-- idempotencia;
-- bloqueo de operaciones concurrentes;
-- utilización del último dato meteorológico almacenado cuando falla el proveedor externo;
-- respuestas controladas cuando un servicio no está disponible.
-
-Agrónoma no implementa alta disponibilidad completa ni replicación de bases de datos.
-
-Actualmente existe una base MySQL independiente por servicio que requiere persistencia.
-
-## Concurrencia
-
-El principal escenario utilizado para demostrar exclusión mutua corresponde al stock de silos.
-
-Dos solicitudes simultáneas pueden intentar retirar grano del mismo silo.
-
-La operación utiliza una transacción y `lockForUpdate()` para impedir que ambas solicitudes calculen la salida utilizando simultáneamente el mismo valor inicial de stock.
-
-Las operaciones críticas también utilizan claves de idempotencia para tolerar reintentos sin duplicar efectos.
-
-## Estructura del repositorio
-
-La estructura principal es:
-
-`front/`  
-Frontend React.
-
-`api/`  
-API Gateway.
-
-`auth/`  
-Servicio de autenticación.
-
-`campo/`  
-Servicio de campo, sensores y clima.
-
-`silos/`  
-Servicio de almacenamiento.
-
-`mercado/`  
-Servicio DSS de mercado.
-
-`alertas/`  
-Servicio de alertas.
-
-`documentacion-api/`  
-Contratos y documentación de las APIs.
-
-`docs/`  
-Documentación organizada según los módulos de Programación Distribuida y Componentes.
-
-## Documentación por módulos
-
-La documentación académica se encuentra organizada en seis módulos:
-
-| Módulo | Documentación                                                                 |
-| ------ | ----------------------------------------------------------------------------- |
-| 1      | [Arquitectura](./docs/modulo-1-arquitectura/)                                 |
-| 2      | [Infraestructura distribuida](./docs/modulo-2-infraestructura-distribuida/)   |
-| 3      | [Comunicación y sincronización](./docs/modulo-3-comunicacion-sincronizacion/) |
-| 4      | [Middleware y componentes](./docs/modulo-4-middleware-componentes/)           |
-| 5      | [Seguridad y confiabilidad](./docs/modulo-5-seguridad-confiabilidad/)         |
-| 6      | [Patrones y escalabilidad](./docs/modulo-6-patrones-escalabilidad/)           |
-
-Cada README explica cómo se aplicaron al sistema real los conceptos correspondientes al módulo.
-
-## Documentación de API
-
-Los contratos de las APIs se encuentran en:
-
-[`documentacion-api/`](./documentacion-api/)
-
-La documentación contiene los contratos OpenAPI (`api.json`) generados mediante Scramble para el Gateway y los servicios del backend. Estos archivos son la fuente de verdad de rutas, métodos, parámetros, cuerpos de solicitud y códigos de respuesta.
-
-Las APIs también fueron verificadas mediante Postman durante el desarrollo y las pruebas de integración.
-
-## Ejecución local
-
-### Requisitos
-
-Para ejecutar el backend localmente se necesita:
-
-- PHP 8.2 o superior;
-- Composer;
-- MySQL;
-- un entorno compatible con Laravel, como Laragon.
-
-Cada servicio Laravel posee su propia configuración y, cuando corresponde, su propia base de datos.
-
-### Puertos locales
-
-| Proyecto  | URL                     |
-| --------- | ----------------------- |
-| `api`     | `http://127.0.0.1:8000` |
-| `auth`    | `http://127.0.0.1:8001` |
-| `campo`   | `http://127.0.0.1:8002` |
-| `silos`   | `http://127.0.0.1:8003` |
-| `mercado` | `http://127.0.0.1:8004` |
-| `alertas` | `http://127.0.0.1:8005` |
-
-### Configuración de los servicios
-
-Cada servicio mantiene su propio archivo `.env`.
-
-Como procedimiento general:
-
-1. instalar las dependencias con Composer;
-2. configurar el `.env`;
-3. generar la clave de Laravel cuando corresponda;
-4. crear la base MySQL correspondiente;
-5. configurar las variables `DB_*`;
-6. ejecutar las migraciones;
-7. iniciar el servicio en su puerto correspondiente.
-
-Las direcciones utilizadas por el Gateway para alcanzar los demás servicios se configuran mediante variables como:
-
-- `SERVICIO_AUTH_URL`
-- `SERVICIO_CAMPO_URL`
-- `SERVICIO_SILOS_URL`
-- `SERVICIO_MERCADO_URL`
-- `SERVICIO_ALERTAS_URL`
-
-Los valores sensibles de los archivos `.env` no deben subirse al repositorio.
-
-### Frontend
-
-El frontend utiliza:
-
-`VITE_API_URL`
-
-como única URL base del backend.
-
-En desarrollo, esta variable debe apuntar al API Gateway.
-
-Todas las solicitudes del frontend se construyen a partir de:
-
-`VITE_API_URL + /v1 + ruta`
-
-Por lo tanto, el frontend no necesita conocer las direcciones individuales utilizadas por `auth`, `campo`, `silos`, `mercado` o `alertas`.
+- **Gateway:** timeouts por servicio; reintento solo de `GET` y nunca tras un timeout; **circuit breaker** por servicio (5 fallos consecutivos abren el circuito 30 s, luego una llamada de prueba). Los 5xx con `codigo` se propagan sin afectar al breaker. Cada capa termina en un `503 servicio_no_disponible` uniforme. Con la caché de validación, los tokens vigentes siguen funcionando si Auth cae.
+- **Tablero degradable:** `/v1/resumen` devuelve los bloques disponibles e indica en `omisiones` los que fallaron.
+- **Eventos:** Transactional Outbox, dos canales de entrega (RabbitMQ y HTTP) y reintentos con backoff; deduplicación por `event_id` y control de orden en Alertas.
+- **Operaciones distribuidas:** contratación y registro de empleados se compensan entre Auth y Campo; las compensaciones son idempotentes y las bajas se coordinan con Auth primero.
+- **Idempotencia y unicidad:** lecturas (`dispositivo` + `secuencia`), lluvia y movimientos de silo (`clave_idempotencia`), índice de venta (cuenta + clave) y eventos y webhooks (`event_id`).
+- **Concurrencia:** los movimientos de stock usan transacción y `lockForUpdate()` sobre la fila del silo, por lo que dos salidas simultáneas se serializan. El stock no se almacena: se deriva de los movimientos y no puede desfasarse.
+- **Proveedores externos:** clima y mercado usan timeouts, circuit breaker y el último dato almacenado (`desactualizada`). Las lecturas de Mercado responden con lo guardado y actualizan después de responder.
+- **Salud:** cada servicio expone `GET /health/live` y `GET /health/ready`. En los servicios de negocio `ready` verifica la base de datos; en el Gateway, la configuración. `GET /v1/estado` ofrece un diagnóstico agregado.
 
 ## Despliegue
 
-La versión productiva se encuentra desplegada utilizando subdominios independientes.
+Todos los componentes se despliegan en **cPanel**, cada uno en su propio subdominio (ver [URLs públicas](#urls-públicas)), y cada servicio Laravel con su propia base MySQL/MariaDB. La configuración de cada servicio (secreto compartido entre servicios, URLs de los demás servicios, transporte de eventos, credenciales de base de datos, de RabbitMQ y de correo, origen permitido para CORS) se define mediante variables de entorno propias, cuyos valores **no forman parte del repositorio**.
 
-- Frontend: `agronoma.site`
-- Gateway: `api.agronoma.site`
-- Auth: `auth.agronoma.site`
-- Campo: `campo.agronoma.site`
-- Silos: `silos.agronoma.site`
-- Mercado: `mercado.agronoma.site`
-- Alertas: `alertas.agronoma.site`
+Requisitos de infraestructura:
 
-Cada servicio mantiene su configuración productiva de manera independiente.
+- **Un transporte de correo SMTP real**, necesario para la contratación y la recuperación de contraseña.
+- **RabbitMQ (CloudAMQP)** con el exchange, la cola y los bindings de las cuatro routing keys declarados en el broker.
+- **Base MySQL/MariaDB** por servicio; Silos depende de ella para el bloqueo de filas.
 
-## Entregas y releases
+El hosting no ejecuta procesos permanentes: no hay workers ni un Scheduler continuo. Las tareas periódicas se disparan con **cron HTTP externos** que invocan los endpoints `/interno/*` de cada servicio, enviando el secreto compartido en `X-Gateway-Secret` (configurado en el servicio de cron, no en el repositorio). Como el Gateway bloquea `/interno/*`, estas llamadas se dirigen **directamente al subdominio del servicio**.
 
-El proyecto documenta su evolución mediante tags y releases de GitHub.
+| Servicio | Tarea periódica | Endpoint interno |
+|---|---|---|
+| Campo | Despacho de la outbox (cada minuto) | `POST /interno/despachar-eventos` |
+| Campo | Marcado de códigos de estancia vencidos (cada hora) | `POST /interno/marcar-codigos-vencidos` |
+| Silos | Despacho de la outbox | `POST /interno/despachar-eventos` |
+| Mercado | Despacho de la outbox | `POST /interno/despachar-eventos` |
+| Mercado | Actualización de precios (con el modo diferido, también se actualiza tras responder las lecturas) | `POST /interno/actualizar-precios` |
+| Alertas | Drenado de la cola y lectura de RabbitMQ | `POST /interno/procesar-cola` |
 
-Cada entrega académica posee su propio tag/release, permitiendo identificar el estado del proyecto asociado a ese momento.
+Además de los cron, el despacho y el drenado se activan oportunistamente tras los pedidos que generan eventos. Si no hay tráfico ni cron, los eventos permanecen en la outbox o en RabbitMQ hasta la siguiente oportunidad. Para Auth, la purga de tokens vencidos corre a diario si el planificador de Laravel está activo; de lo contrario, se ejecuta de forma ocasional durante los logins exitosos.
 
-Las releases pueden incluir como evidencia el PDF correspondiente a cada entrega.
+El webhook de Mercado se publica directamente en el subdominio de Mercado, sin pasar por el Gateway. El feed SSE se sirve a través del Gateway con conexiones de duración acotada y reconexión del cliente.
 
 ## Limitaciones conocidas
 
-El alcance actual presenta algunas limitaciones asumidas explícitamente:
+Las limitaciones responden al alcance del proyecto académico y a la infraestructura disponible.
 
-- la contratación de planes es simulada, sin pasarela de pago real;
-- el correo inicial de contratación es simulado y no constituye un servicio de email real;
-- no existe replicación de las bases de datos;
-- existe una única base MySQL por servicio;
-- el Gateway constituye un punto central de entrada;
-- el despliegue está condicionado por cPanel compartido;
-- no existe escalado horizontal dinámico en producción;
-- determinados procesos asíncronos están adaptados a las restricciones del hosting.
+- La contratación es simulada: sin pasarela de pago ni verificación de correo.
+- No hay integración con sensores físicos reales: las lecturas se envían a la API con un token de dispositivo o se generan con la simulación.
+- Se usa un **único secreto compartido** entre servicios, para tráfico de clientes e interno: quien lo posea puede declararse de cualquier cuenta. El bloqueo de `/interno/*` depende por completo del Gateway.
+- La revocación de tokens no es instantánea por la caché de validación del Gateway: hasta 60 s para personas y 5 s para dispositivos (fuera de `/v1/auth/*`). Los tokens de persona no tienen refresh.
+- Los tokens de dispositivo no vencen automáticamente (se revocan o regeneran).
+- No hay workers ni scheduler permanente: la entrega de eventos y el drenado de Alertas dependen del tráfico y de los cron HTTP.
+- Los eventos `fallido` no se reencolan automáticamente.
+- Existe una ventana de pérdida potencial entre el retiro del mensaje de RabbitMQ y su persistencia como job en Alertas.
+- El estado del Gateway (caché de tokens, breakers y rate limit) y la caché de los servicios son locales al servidor; los límites por IP se comparten detrás de un proxy.
+- El feed SSE no informa cambios de estado de las alertas y no limita las conexiones simultáneas.
+- La baja de una estancia y el borrado de un lote requieren que Auth confirme; si no, no se realizan.
+- No hay reactivación ni reasignación de empleados, ni cambio de rol.
+- Las cargas de datos globales de Mercado no tienen vía pública; la carga manual existe solo por rutas internas y no cubre cotizaciones de granos.
+- Los seeders incluyen datos de demostración que no deben ejecutarse en producción.
+- La infraestructura no cuenta con replicación ni alta disponibilidad completa.
 
-Estas limitaciones se documentan para distinguir claramente las características implementadas de las posibles evoluciones futuras.
+## Estructura del repositorio
 
-## Proyecto académico
+```
+front/               Frontend React
+api/                 API Gateway
+auth/                Identidad y tokens
+campo/               Cuenta, estructura agrícola, sensores y clima
+silos/               Almacenamiento y stock
+mercado/             DSS comercial
+alertas/             Motor de alertas
+documentacion-api/   Contratos OpenAPI
+docs/                Documentación académica
+```
 
-Agrónoma fue desarrollado como proyecto de la materia **Programación Distribuida y Componentes**.
+Cada directorio principal corresponde a un componente de la arquitectura; la separación del repositorio refleja la separación de responsabilidades entre servicios.
 
-Integrantes:
+## URLs públicas
 
-- Constanza Baigorria
-- Valentina Rosales Mercado
+| Componente | URL |
+|---|---|
+| Frontend | [https://agronoma.site](https://agronoma.site) |
+| API Gateway | [https://api.agronoma.site](https://api.agronoma.site) |
+| Auth | [https://auth.agronoma.site](https://auth.agronoma.site) |
+| Campo | [https://campo.agronoma.site](https://campo.agronoma.site) |
+| Silos | [https://silos.agronoma.site](https://silos.agronoma.site) |
+| Mercado | [https://mercado.agronoma.site](https://mercado.agronoma.site) |
+| Alertas | [https://alertas.agronoma.site](https://alertas.agronoma.site) |
+
+El frontend se comunica exclusivamente con el **API Gateway**. Los demás subdominios corresponden a servicios internos y no forman parte de la superficie de acceso del cliente.
