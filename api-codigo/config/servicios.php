@@ -8,11 +8,23 @@ return [
     'token_ttl_dispositivo' => (int) env('TOKEN_CACHE_DISPOSITIVO_SEGUNDOS', 5),
 
     'servicios' => [
-        'auth' => ['url' => env('SERVICIO_AUTH_URL'), 'timeout' => 3],
+        // timeout = pedidos normales del proxy; timeout_validar = POST interno/tokens/validar (solo consulta un token).
+        'auth' => ['url' => env('SERVICIO_AUTH_URL'), 'timeout' => 3, 'timeout_validar' => 3],
         'campo' => ['url' => env('SERVICIO_CAMPO_URL'), 'timeout' => 3],
         'silos' => ['url' => env('SERVICIO_SILOS_URL'), 'timeout' => 3],
         'mercado' => ['url' => env('SERVICIO_MERCADO_URL'), 'timeout' => 5],
         'alertas' => ['url' => env('SERVICIO_ALERTAS_URL'), 'timeout' => 3],
+    ],
+
+    // Timeout (segundos) de las tres rutas públicas de Auth, según el flujo real de cada una:
+    //  - login:        sin llamadas a otros servicios (consulta + hash de contraseña).
+    //  - registro:     Auth llama a Campo (5 s) y, si falla, compensa en Campo (otros 5 s) = 10 s + margen.
+    //  - contratacion: Campo (5 s) + envío del correo + compensación en Campo (5 s) si algo falla.
+    // Un timeout menor haría responder 503 por operaciones que Auth todavía puede completar.
+    'auth_publico' => [
+        'login' => 8,
+        'registro' => 15,
+        'contratacion' => 20,
     ],
 
     'breaker' => [
@@ -23,5 +35,7 @@ return [
     'limites' => [
         'usuario' => (int) env('LIMITE_USUARIO', 120),
         'publico' => (int) env('LIMITE_PUBLICO', 10),
+        // Autenticaciones fallidas (token inválido, no cacheado) por minuto e IP. 0 = sin límite.
+        'auth_fallida' => (int) env('LIMITE_AUTH_FALLIDA', 30),
     ],
 ];

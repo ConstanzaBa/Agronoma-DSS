@@ -12,7 +12,8 @@ class SaludController extends Controller
         return response()->json(['estado' => 'ok']);
     }
 
-    public function ready(): JsonResponse
+    /** Variables de configuración que faltan (compartido con /v1/estado). */
+    public static function configuracionFaltante(): array
     {
         $faltan = [];
 
@@ -25,6 +26,13 @@ class SaludController extends Controller
                 $faltan[] = 'SERVICIO_' . strtoupper($nombre) . '_URL';
             }
         }
+
+        return $faltan;
+    }
+
+    public function ready(): JsonResponse
+    {
+        $faltan = self::configuracionFaltante();
 
         if ($faltan) {
             Log::error('Health ready: falta configuración', ['faltan' => $faltan]);

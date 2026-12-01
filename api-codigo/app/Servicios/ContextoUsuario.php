@@ -22,7 +22,7 @@ class ContextoUsuario
      * @throws SinCuenta            Campo respondió 404 sin_cuenta
      * @throws ServicioNoDisponible timeout, 5xx, circuito abierto o respuesta inválida: nunca se sigue sin contexto
      */
-    public function resolver(array $identidad): array
+    public function resolver(array $identidad, ?string $idSolicitud = null): array
     {
         $uid = $identidad['usuario_id'] ?? null;
 
@@ -45,7 +45,7 @@ class ContextoUsuario
             $r = Http::withHeaders([
                 'X-Gateway-Secret' => config('servicios.secreto'),
                 'Accept' => 'application/json',
-            ])->timeout((int) config('servicios.servicios.campo.timeout', 3))->get(
+            ] + ($idSolicitud ? ['X-Request-Id' => $idSolicitud] : []))->timeout((int) config('servicios.servicios.campo.timeout', 3))->get(
                 rtrim((string) config('servicios.servicios.campo.url'), '/') . "/api/v1/interno/usuarios/{$uid}/contexto"
             );
         } catch (\Throwable $e) {
@@ -63,7 +63,12 @@ class ContextoUsuario
         }
 
         if (! $r->successful()) {
-            $breaker->fallo();
+            // Solo un 5xx sin código es un fallo de Campo. Un 4xx inesperado (secreto, contrato) o un 5xx con código
+            // siguen fallando cerrado (503) pero no cuentan para el circuito, que Campo comparte con su proxy.
+            if (ClienteServicios::clasificar($r) === 'fallo') {
+                $breaker->fallo();
+            }
+
             Log::error('campo respondió con error al pedir el contexto', ['usuario_id' => $uid, 'estado' => $r->status()]);
 
             throw new ServicioNoDisponible('campo');
@@ -72,7 +77,7 @@ class ContextoUsuario
         $contexto = $this->validar($uid, $r->json());
 
         if ($contexto === null) {
-            $breaker->fallo();
+            // Contrato roto de un servicio que sí responde: falla cerrada, sin contar contra el circuito.
             Log::error('Contexto inválido recibido de campo', ['usuario_id' => $uid]);
 
             throw new ServicioNoDisponible('campo');

@@ -14,7 +14,7 @@ class IdSolicitud
     {
         $id = (string) Str::uuid();
         $request->attributes->set('id_solicitud', $id);
-        Log::withContext(['id_solicitud' => $id]);
+        Log::shareContext(['id_solicitud' => $id]);   // B-15: llega a todos los canales, incluso los que aún no se resolvieron
 
         $inicio = microtime(true);
         $respuesta = $next($request);

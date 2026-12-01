@@ -19,18 +19,21 @@ class ProxyController extends Controller
 
     public function __construct(private ClienteServicios $clientes, private ValidadorToken $validador, private ContextoUsuario $contexto) {}
 
-    /** Rutas sin token: `POST /v1/auth/{registro,login,contratacion}` (y la bandeja simulada de la demo). */
+    /** Rutas sin token: `POST /v1/auth/{registro,login,contratacion}`. */
     public function publico(Request $request, string $ruta): Response
     {
         Log::info('Pedido público', ['ruta' => $ruta]);
 
-        return $this->clientes->reenviar('auth', $request, $ruta, null);
-    }
-
-    /** `GET /v1/auth/correo-simulado/{token}`: bandeja simulada de la demo (Auth decide si está habilitada). */
-    public function correoSimulado(Request $request, string $token): Response
-    {
-        return $this->clientes->reenviar('auth', $request, "correo-simulado/$token", null);
+        // Timeout según el flujo real de cada ruta y circuito propio: una operación lenta o abusada (sin token)
+        // no puede cortar la validación de tokens, que usa el circuito `auth`.
+        return $this->clientes->reenviar(
+            'auth',
+            $request,
+            $ruta,
+            null,
+            (int) config("servicios.auth_publico.$ruta", 8),
+            'auth:publico'
+        );
     }
 
     public function reenviar(Request $request, string $servicio, string $ruta = ''): Response
@@ -45,18 +48,18 @@ class ProxyController extends Controller
 
         $identidad = $request->attributes->get('identidad');
 
-        // Un token de sensor solo sirve para mandar lecturas.
+        // Un token de sensor solo puede hacer lo que los `permisos` que Auth le devolvió autorizan.
         if (($identidad['autenticable'] ?? 'usuario') === 'dispositivo'
-            && ! ($request->isMethod('POST') && $servicio === 'campo' && $ruta === 'lecturas')
+            && ! $this->dispositivoPermitido($identidad, $request, $servicio, $ruta)
         ) {
-            Log::warning('Token de sensor usado fuera de /lecturas', ['servicio' => $servicio, 'ruta' => $ruta]);
+            Log::warning('Token de sensor sin permiso para esta ruta', ['servicio' => $servicio, 'ruta' => $ruta, 'permisos' => $identidad['permisos'] ?? null]);
 
             return Respuesta::error('sin_permiso', 'Un token de sensor solo puede enviar lecturas', 403);
         }
 
         if (in_array($servicio, self::CON_CONTEXTO, true)) {
             try {
-                $identidad = $this->contexto->resolver($identidad ?? []);
+                $identidad = $this->contexto->resolver($identidad ?? [], $request->attributes->get('id_solicitud'));
             } catch (SinCuenta $e) {
                 return Respuesta::error('sin_cuenta', 'El usuario no pertenece a ninguna cuenta', 403);
             } catch (ServicioNoDisponible $e) {
@@ -76,12 +79,32 @@ class ProxyController extends Controller
             Log::info('Token revocado y borrado de la caché');
         }
 
-        // Al completar el primer ingreso, la identidad cacheada (pendiente=true) ya no es válida.
-        if ($servicio === 'auth' && $ruta === 'primer-ingreso' && $request->isMethod('POST') && $respuesta->getStatusCode() === 200) {
-            $this->validador->olvidar((string) $request->attributes->get('token'));
+        return $respuesta;
+    }
+
+    /** permiso de un token de dispositivo => [método, servicio, ruta] que habilita. No hay otras operaciones para sensores. */
+    private const PERMISOS_DISPOSITIVO = [
+        'lecturas:crear' => ['POST', 'campo', 'lecturas'],
+    ];
+
+    /** Fail-closed: sin `permisos` válidos, o con permisos desconocidos (incluido '*'), un sensor no pasa. */
+    private function dispositivoPermitido(array $identidad, Request $request, string $servicio, string $ruta): bool
+    {
+        $permisos = $identidad['permisos'] ?? null;
+
+        if (! is_array($permisos)) {
+            return false;
         }
 
-        return $respuesta;
+        foreach ($permisos as $permiso) {
+            $regla = is_string($permiso) ? (self::PERMISOS_DISPOSITIVO[$permiso] ?? null) : null;
+
+            if ($regla && $request->isMethod($regla[0]) && $servicio === $regla[1] && $ruta === $regla[2]) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function esInterna(string $ruta): bool
