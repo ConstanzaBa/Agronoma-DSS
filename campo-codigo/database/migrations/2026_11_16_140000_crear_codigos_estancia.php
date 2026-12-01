@@ -16,6 +16,7 @@ return new class extends Migration
             $table->string('estado', 20)->default('activo'); // activo | usado | revocado
             $table->foreignId('empleado_id')->nullable()->constrained('empleados')->nullOnDelete();
             $table->timestamp('usado_en')->nullable();
+            $table->timestamp('expira_en')->nullable(); // vigencia: CODIGO_ESTANCIA_DIAS (7 por defecto); NULL se trata como vencido
             $table->timestamp('creado_en')->nullable();
             $table->timestamp('actualizado_en')->nullable();
             $table->index(['cuenta_id', 'estado']);

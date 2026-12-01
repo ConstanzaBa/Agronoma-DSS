@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\IdSolicitud;
 use App\Http\Middleware\RequiereAdminCuenta;
 use App\Http\Middleware\RequiereSensor;
 use App\Http\Middleware\RequiereUsuario;
@@ -21,6 +22,7 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__ . '/../routes/console.php',
     )
     ->withMiddleware(function (Middleware $middleware) {
+        $middleware->prepend(IdSolicitud::class);
         $middleware->alias([
             'gateway' => VerificarGatewaySecret::class,
             'usuario' => RequiereUsuario::class,

@@ -30,10 +30,16 @@ class EmpleadoInternoController extends Controller
         ]);
 
         return DB::transaction(function () use ($datos) {
-            $codigo = CodigoEstancia::where('codigo', CodigoEstancia::normalizar($datos['codigo']))->lockForUpdate()->first();
-            $invalido = Respuesta::error('codigo_invalido', 'Código inexistente, usado o revocado', 422);
+            $codigo = CodigoEstancia::where('codigo_hash', CodigoEstancia::huella($datos['codigo']))->lockForUpdate()->first();
+            $invalido = Respuesta::error('codigo_invalido', 'Código inexistente, usado, revocado o vencido', 422);
 
             if (! $codigo || $codigo->estado !== 'activo') {
+                return $invalido;
+            }
+
+            if ($codigo->vencido()) {
+                $codigo->update(['estado' => 'vencido']); // deja de figurar como activo; el 422 no revierte esta transacción
+
                 return $invalido;
             }
 

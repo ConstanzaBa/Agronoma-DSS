@@ -7,7 +7,10 @@ use App\Models\Lote;
 use App\Support\Respuesta;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use App\Support\RequestId;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Throwable;
 
 class LoteController extends Controller
 {
@@ -40,11 +43,15 @@ class LoteController extends Controller
     {
         $est = Establecimiento::delContexto($this->contexto($request))->findOrFail($id);
 
-        if ($excedido = $this->limiteExcedido($request, 'lotes')) {
-            return $excedido;
+        $datos = $request->validate($this->reglas());
+
+        // Cupo y alta en una transacción corta, serializada por cuenta (B-10).
+        $lote = $this->conCupo($request, 'lotes', fn() => $est->lotes()->create($datos));
+
+        if ($lote instanceof JsonResponse) {
+            return $lote;
         }
 
-        $lote = $est->lotes()->create($request->validate($this->reglas()));
         Log::info('Lote creado', ['id' => $lote->id, 'establecimiento_id' => $est->id]);
 
         return response()->json($lote, 201);
@@ -64,12 +71,68 @@ class LoteController extends Controller
         return response()->json($lote);
     }
 
+    /**
+     * El borrado del lote elimina en cascada sus sensores. Primero se revocan en Auth los tokens de esos sensores
+     * y solo si Auth confirma se borra (un único DELETE, sin transacción abierta durante la llamada HTTP).
+     * Así nunca queda un token válido apuntando a un sensor inexistente. Si Auth no confirma (error o timeout
+     * incierto) no se borra nada: la revocación es idempotente, y reintentar es seguro.
+     */
     public function destroy(Request $request, int $id): JsonResponse
     {
-        $this->buscar($request, $id)->delete();
-        Log::info('Lote dado de baja (con sus sensores y lecturas)', ['id' => $id]);
+        $lote = $this->buscar($request, $id);
+        $dispositivoIds = $lote->dispositivos()->pluck('id')->all();
+
+        try {
+            $this->revocarTokens($dispositivoIds);
+        } catch (Throwable $e) {
+            Log::error('No se eliminó el lote: Auth no confirmó la revocación de los tokens de sus sensores', [
+                'id' => $id,
+                'error' => $e->getMessage(),
+            ]);
+
+            return Respuesta::error(
+                'servicio_no_disponible',
+                'No se pudo eliminar el lote; reintentá. Si no vas a eliminarlo, regenerá los tokens de sus sensores: pudieron quedar revocados.',
+                503
+            );
+        }
+
+        try {
+            $lote->delete();
+        } catch (Throwable $e) {
+            Log::error('Falló el borrado del lote después de revocar los tokens de sus sensores', [
+                'id' => $id,
+                'error' => $e->getMessage(),
+            ]);
+
+            return Respuesta::error(
+                'error_interno',
+                'No se pudo eliminar el lote; reintentá. Si no vas a eliminarlo, regenerá los tokens de sus sensores: ya fueron revocados.',
+                500
+            );
+        }
+
+        Log::info('Lote dado de baja (con sus sensores y lecturas)', ['id' => $id, 'tokens_revocados_de' => count($dispositivoIds)]);
 
         return response()->json(['mensaje' => 'Lote eliminado']);
+    }
+
+    /** @param int[] $dispositivoIds  Lanza si Auth no confirma la revocación. */
+    private function revocarTokens(array $dispositivoIds): void
+    {
+        foreach (array_chunk($dispositivoIds, 500) as $grupo) {
+            $r = Http::withHeaders([
+                'X-Gateway-Secret' => config('agrotech.gateway_secret'),
+                'Accept' => 'application/json',
+            ] + RequestId::cabeceras())->timeout(3)->post(
+                rtrim((string) config('agrotech.auth_url'), '/') . '/api/v1/interno/tokens/dispositivo/revocar',
+                ['dispositivo_ids' => $grupo]
+            );
+
+            if (! $r->successful()) {
+                throw new \RuntimeException('auth respondió ' . $r->status());
+            }
+        }
     }
 
     public function todos(Request $request): JsonResponse

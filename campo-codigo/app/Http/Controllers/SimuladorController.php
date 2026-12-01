@@ -53,7 +53,7 @@ class SimuladorController extends Controller
         $resultados = [];
 
         foreach ($envios as $envio) {
-            [$estado, $cuerpo] = $recepcion->recibir($d, $envio);
+            [$estado, $cuerpo] = $recepcion->recibir($d, $envio, true); // siempre marcada como simulada
             $resultados[] = ['secuencia' => $envio['secuencia'], 'estado' => $estado, 'respuesta' => $cuerpo];
         }
 

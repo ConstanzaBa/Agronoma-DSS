@@ -7,6 +7,7 @@ use App\Support\ContextoCuenta;
 use App\Support\Respuesta;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 abstract class Controller
 {
@@ -15,13 +16,27 @@ abstract class Controller
         return $request->attributes->get('contexto');
     }
 
-    /** null si hay cupo; si no, la respuesta de error por límite del plan. */
-    protected function limiteExcedido(Request $request, string $recurso): ?JsonResponse
+    /**
+     * B-10. Comprueba el cupo del plan y crea el recurso en una misma transacción corta, serializada por cuenta:
+     * se bloquea la fila de `cuentas` (entidad estable que ya existe), así dos pedidos simultáneos no pueden
+     * pasar ambos el límite. Sin contadores persistidos: el uso se sigue calculando con COUNT.
+     *
+     * $crear corre con el bloqueo tomado y el cupo verificado: debe ser breve y sin red (ni HTTP) ni validación.
+     *
+     * @return mixed lo que devuelva $crear, o la respuesta 403 `limite_plan` (JsonResponse) si no hay cupo
+     */
+    protected function conCupo(Request $request, string $recurso, callable $crear): mixed
     {
-        $cuenta = Cuenta::findOrFail($this->contexto($request)->cuentaId);
+        $cuentaId = $this->contexto($request)->cuentaId;
 
-        return $cuenta->limiteAlcanzado($recurso)
-            ? Respuesta::error('limite_plan', "El plan {$cuenta->plan} no admite más $recurso", 403)
-            : null;
+        return DB::transaction(function () use ($cuentaId, $recurso, $crear) {
+            $cuenta = Cuenta::lockForUpdate()->findOrFail($cuentaId);
+
+            if ($cuenta->limiteAlcanzado($recurso)) {
+                return Respuesta::error('limite_plan', "El plan {$cuenta->plan} no admite más $recurso", 403);
+            }
+
+            return $crear();
+        });
     }
 }

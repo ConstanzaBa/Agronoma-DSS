@@ -7,6 +7,7 @@ use App\Support\Respuesta;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use App\Support\RequestId;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -40,7 +41,7 @@ class EmpleadoController extends Controller
 
         if ($empleado->estado !== 'baja') {
             try {
-                $r = Http::withHeaders(['X-Gateway-Secret' => config('agrotech.gateway_secret'), 'Accept' => 'application/json'])
+                $r = Http::withHeaders(['X-Gateway-Secret' => config('agrotech.gateway_secret'), 'Accept' => 'application/json'] + RequestId::cabeceras())
                     ->timeout(3)
                     ->post(rtrim((string) config('agrotech.auth_url'), '/') . "/api/v1/interno/usuarios/{$empleado->usuario_id}/desactivar");
 
@@ -89,7 +90,7 @@ class EmpleadoController extends Controller
     private function datosDeAuth(int $usuarioId): ?array
     {
         try {
-            $r = Http::withHeaders(['X-Gateway-Secret' => config('agrotech.gateway_secret'), 'Accept' => 'application/json'])
+            $r = Http::withHeaders(['X-Gateway-Secret' => config('agrotech.gateway_secret'), 'Accept' => 'application/json'] + RequestId::cabeceras())
                 ->timeout(3)
                 ->get(rtrim((string) config('agrotech.auth_url'), '/') . "/api/v1/interno/usuarios/$usuarioId");
 

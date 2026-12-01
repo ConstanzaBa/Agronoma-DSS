@@ -16,7 +16,9 @@ class ClimaController extends Controller
     public function show(Request $request, int $id, ProveedorClima $proveedor): JsonResponse
     {
         $est = Establecimiento::delContexto($this->contexto($request))->findOrFail($id);
-        $clave = 'clima:' . $est->id;
+        // La clave incluye las coordenadas: si la estancia cambia de ubicación, el caché de la ubicación anterior deja
+        // de usarse (expira solo a los 30 min) y nunca se sirve clima de otro lugar.
+        $clave = 'clima:' . $est->id . ':' . md5($est->latitud_centro . '|' . $est->longitud_centro);
 
         if ($enCache = Cache::get($clave)) {
             return response()->json($enCache);
