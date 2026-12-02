@@ -4,6 +4,7 @@ Agrónoma es un **Sistema de Soporte a la Toma de Decisiones (DSS)** orientado a
 
 - Aplicación: [https://agronoma.site](https://agronoma.site)
 - Documentación de APIs: https://agronoma.site/docs
+- Presentación: https://agronoma.site/presentacion/#diapositiva-1
 - Documentación académica: `docs/`
 - DER: [https://dbdiagram.io/d/Agronoma-6ad3c942fe5cc8bda2e64285](https://dbdiagram.io/d/Agronoma-6ad3c942fe5cc8bda2e64285)
 
