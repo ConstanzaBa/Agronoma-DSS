@@ -3,8 +3,7 @@
 Agrónoma es un **Sistema de Soporte a la Toma de Decisiones (DSS)** orientado a productores agropecuarios. La plataforma integra información de campo, telemetría, clima, almacenamiento y mercado para generar **indicadores, alertas y recomendaciones explicables y trazables**, orientadas a facilitar decisiones operativas y comerciales.
 
 - Aplicación: [https://agronoma.site](https://agronoma.site)
-- API Gateway: [https://api.agronoma.site/v1](https://api.agronoma.site/v1)
-- Documentación de APIs: `documentacion-api/`
+- Documentación de APIs: https://agronoma.site/docs
 - Documentación académica: `docs/`
 - DER: [https://dbdiagram.io/d/Agronoma-6ad3c942fe5cc8bda2e64285](https://dbdiagram.io/d/Agronoma-6ad3c942fe5cc8bda2e64285)
 
