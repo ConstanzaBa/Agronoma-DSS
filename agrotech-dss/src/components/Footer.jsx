@@ -20,6 +20,7 @@ const columns = [
       { label: "API Docs", to: "/docs" },
       { label: "Repositorio GitHub", href: REPO_URL },
       { label: "Informe de amenazas", href: "/informe-de-amenazas.pdf" },
+      { label: "Presentación", href: "/presentacion/" },
     ],
   },
   {
