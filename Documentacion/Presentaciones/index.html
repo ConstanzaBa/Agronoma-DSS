@@ -1,0 +1,1173 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Agrónoma DSS</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: mazo horizontal de diapositivas a pantalla completa (scroll-snap), con barra inferior fija y notas del orador.
+   Estilo: verde de campo sobre neutros con tinte verdoso; el color de acento solo marca lo que importa. */
+:root {
+  --bg: #F2F5F1;
+  --surface: #FFFFFF;
+  --surface2: #E7EDE6;
+  --fg: #14221A;
+  --muted: #4F6257;
+  --line: #CBD6CB;
+  --accent: #1D6B46;
+  --accent-ink: #FFFFFF;
+  --accent-soft: #D5EBDD;
+  --warn: #8F5608;
+  --warn-soft: #F6E7C8;
+  --bad: #A63A2B;
+  --bad-soft: #F4D9D3;
+  --info: #2A5F8F;
+  --info-soft: #D8E6F3;
+  --font-display: "Space Grotesk", "Helvetica Neue", Arial, sans-serif;
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0E1713; --surface: #15221B; --surface2: #1B2C23; --fg: #E6EFE8; --muted: #9DB2A4; --line: #2A3E32;
+    --accent: #5BC48A; --accent-ink: #0E1713; --accent-soft: #1D3A2B;
+    --warn: #E0A84A; --warn-soft: #3A2E15; --bad: #E67A69; --bad-soft: #3D1F1A; --info: #7DB3E6; --info-soft: #1A2D40;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0E1713; --surface: #15221B; --surface2: #1B2C23; --fg: #E6EFE8; --muted: #9DB2A4; --line: #2A3E32;
+  --accent: #5BC48A; --accent-ink: #0E1713; --accent-soft: #1D3A2B;
+  --warn: #E0A84A; --warn-soft: #3A2E15; --bad: #E67A69; --bad-soft: #3D1F1A; --info: #7DB3E6; --info-soft: #1A2D40;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 16px; line-height: 1.5; overflow: hidden; }
+a { color: var(--accent); }
+code, .mono { font-family: var(--font-mono); font-size: .88em; }
+code { background: var(--surface2); padding: .08em .38em; border-radius: 4px; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ---------- mazo ---------- */
+.deck { display: flex; height: 100%; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
+.deck::-webkit-scrollbar { display: none; }
+.slide { flex: 0 0 100%; min-width: 0; height: 100%; scroll-snap-align: start; scroll-snap-stop: always; overflow-y: auto; display: flex;
+  padding-block: clamp(28px, 6vh, 56px) 96px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.inner { margin: auto; width: 100%; max-width: 1180px; padding-inline: clamp(0px, 3.5vw, 48px); min-width: 0; }
+.notes { display: none; }
+
+.kicker { font-size: .78rem; letter-spacing: .14em; text-transform: uppercase; font-weight: 600; color: var(--accent); margin: 0 0 .8rem; }
+h1, h2, h3 { font-family: var(--font-display); margin: 0; text-wrap: balance; letter-spacing: -.01em; }
+h2 { font-size: clamp(1.7rem, 3.6vw, 2.8rem); line-height: 1.1; font-weight: 700; margin-bottom: 1.4rem; max-width: 22ch; }
+h2.wide { max-width: 30ch; }
+h3 { font-size: 1.08rem; font-weight: 600; margin-bottom: .4rem; }
+p { margin: 0 0 .8rem; }
+.lead { font-size: clamp(1.05rem, 1.7vw, 1.3rem); color: var(--muted); max-width: 52ch; }
+.small { font-size: .86rem; color: var(--muted); }
+
+.grid { display: grid; gap: clamp(12px, 1.6vw, 20px); }
+.g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.g5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.split { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: clamp(20px, 3.5vw, 56px); align-items: start; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.1rem; min-width: 0; }
+.card p:last-child { margin-bottom: 0; }
+.card .tag { font-family: var(--font-mono); font-size: .74rem; color: var(--muted); display: block; margin-bottom: .35rem; }
+.plain { padding: 0; background: none; border: 0; }
+ul.clean { list-style: none; margin: 0; padding: 0; display: grid; gap: .6rem; }
+ul.clean li { padding-left: 1.1rem; position: relative; }
+ul.clean li::before { content: ""; position: absolute; left: 0; top: .62em; width: 6px; height: 6px; border-radius: 2px; background: var(--accent); }
+ul.clean.tight { gap: .4rem; font-size: .94rem; }
+
+.pill { display: inline-block; font-size: .74rem; font-weight: 600; padding: .12rem .55rem; border-radius: 999px; white-space: nowrap; }
+.p-ok { background: var(--accent-soft); color: var(--accent); }
+.p-warn { background: var(--warn-soft); color: var(--warn); }
+.p-bad { background: var(--bad-soft); color: var(--bad); }
+.p-info { background: var(--info-soft); color: var(--info); }
+.p-mute { background: var(--surface2); color: var(--muted); }
+
+.tablewrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: .92rem; }
+th { text-align: left; font-size: .74rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; padding: .45rem .7rem .45rem 0; border-bottom: 1px solid var(--line); }
+td { padding: .55rem .7rem .55rem 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+tr:last-child td { border-bottom: 0; }
+
+.callout { border-left: 3px solid var(--accent); background: var(--accent-soft); color: var(--fg); padding: .8rem 1rem; border-radius: 0 8px 8px 0; }
+.callout.warn { border-color: var(--warn); background: var(--warn-soft); }
+
+pre { margin: 0; background: var(--surface2); border: 1px solid var(--line); border-radius: 8px; padding: .8rem 1rem; overflow-x: auto; font-family: var(--font-mono); font-size: .82rem; line-height: 1.55; }
+
+/* ---------- portada ---------- */
+.cover { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr); gap: clamp(24px, 5vw, 72px); align-items: center; }
+.cover h1 { font-size: clamp(2.8rem, 8vw, 6rem); line-height: .95; font-weight: 700; margin-bottom: 1.2rem; }
+.names { display: flex; flex-wrap: wrap; gap: .4rem 1.6rem; margin-top: 1.6rem; font-weight: 500; }
+.lots { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.lot { aspect-ratio: 1 / 1.1; border-radius: 6px; padding: .45rem .5rem; display: flex; flex-direction: column; justify-content: space-between; font-family: var(--font-mono); font-size: .72rem; }
+.lot b { font-size: 1rem; font-weight: 500; }
+.lot.ok { background: var(--accent-soft); color: var(--accent); }
+.lot.warn { background: var(--warn-soft); color: var(--warn); }
+.lot.bad { background: var(--bad-soft); color: var(--bad); }
+.legend { display: flex; flex-wrap: wrap; gap: .3rem .9rem; margin-top: .8rem; font-size: .78rem; color: var(--muted); }
+
+/* ---------- diagramas ---------- */
+.diagram { overflow-x: auto; }
+.diagram svg { display: block; width: 100%; min-width: 640px; height: auto; max-height: 36vh; }
+@media (max-width: 860px) { .diagram svg { max-height: none; } }
+svg text { fill: var(--fg); font-family: var(--font-body); font-size: 14px; }
+svg .t-mute { fill: var(--muted); font-size: 12px; }
+svg .t-mono { font-family: var(--font-mono); font-size: 12px; }
+svg .t-acc { fill: var(--accent); font-weight: 600; }
+svg .b { fill: var(--surface); stroke: var(--line); stroke-width: 1.2; }
+svg .b-acc { fill: var(--accent); stroke: none; }
+svg .b-soft { fill: var(--accent-soft); stroke: none; }
+svg .b-db { fill: var(--surface2); stroke: var(--line); stroke-width: 1; }
+svg .ln { stroke: var(--muted); stroke-width: 1.4; fill: none; }
+svg .ln-ev { stroke: var(--accent); stroke-width: 2; fill: none; stroke-dasharray: 6 5; }
+svg .arr { fill: var(--accent); }
+svg .arr-m { fill: var(--muted); }
+svg text.on-acc { fill: var(--accent-ink); font-weight: 600; }
+
+.steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; }
+.step { background: var(--surface); border: 1px solid var(--line); padding: .9rem .9rem 1rem; position: relative; min-width: 0; }
+.step:first-child { border-radius: 10px 0 0 10px; }
+.step:last-child { border-radius: 0 10px 10px 0; }
+.step + .step { border-left: 0; }
+.step .n { font-family: var(--font-mono); font-size: .74rem; color: var(--accent); display: block; margin-bottom: .3rem; }
+.step h3 { font-size: .98rem; }
+.step p { font-size: .84rem; color: var(--muted); margin: 0; }
+
+.states { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; position: relative; }
+.state { border-radius: 10px; padding: .9rem 1rem; border: 1px solid var(--line); background: var(--surface); }
+.state h3 { display: flex; align-items: center; gap: .5rem; }
+.state .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.state p { font-size: .86rem; color: var(--muted); margin: 0; }
+.trans { font-family: var(--font-mono); font-size: .78rem; color: var(--muted); margin: .7rem 0 0; display: grid; gap: .25rem; }
+
+.bars { display: grid; gap: .7rem; }
+.bar { display: grid; grid-template-columns: minmax(0, 14rem) minmax(0, 1fr) 2.2rem; gap: .8rem; align-items: center; font-size: .92rem; }
+.bar .track { height: 14px; background: var(--surface2); border-radius: 4px; overflow: hidden; }
+.bar .fill { height: 100%; background: var(--accent); border-radius: 4px; }
+.bar b { font-family: var(--font-mono); font-weight: 500; text-align: right; }
+.scale { display: flex; height: 38px; border-radius: 6px; overflow: hidden; font-size: .78rem; font-weight: 600; margin-top: .5rem; }
+.scale div { display: flex; align-items: center; justify-content: center; }
+.scale-labels { display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: .72rem; color: var(--muted); margin-top: .25rem; }
+
+.matrix { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(12px, 1.6vw, 20px); }
+.matrix h3 { display: flex; justify-content: space-between; align-items: center; margin-bottom: .8rem; }
+.matrix ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; font-size: .92rem; }
+.matrix li { padding: .5rem .7rem; border-radius: 8px; background: var(--surface); border: 1px solid var(--line); }
+.matrix li span { display: block; font-size: .78rem; color: var(--muted); }
+
+.url { font-family: var(--font-mono); font-size: .95rem; word-break: break-all; }
+.chips { display: flex; flex-wrap: wrap; gap: .4rem; }
+.chip { font-family: var(--font-mono); font-size: .78rem; padding: .2rem .6rem; border-radius: 6px; background: var(--surface2); border: 1px solid var(--line); }
+
+/* ---------- barra y notas ---------- */
+.bar-ui { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: var(--surface); border-top: 1px solid var(--line);
+  display: flex; align-items: center; gap: .6rem; padding-block: .55rem;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-bottom: calc(.55rem + env(safe-area-inset-bottom, 0px)); }
+.bar-ui .brand { font-family: var(--font-display); font-weight: 600; font-size: .9rem; margin-right: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar-ui .brand span { color: var(--muted); font-weight: 500; }
+.btn { background: var(--surface2); border: 1px solid var(--line); border-radius: 8px; padding: .35rem .8rem; cursor: pointer; font-size: .86rem; line-height: 1.3; }
+.btn:hover { border-color: var(--accent); }
+.btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.count { font-family: var(--font-mono); font-size: .84rem; min-width: 4.6rem; text-align: center; }
+.progress { position: absolute; left: 0; top: -2px; height: 2px; background: var(--accent); width: 0; transition: width .25s ease; }
+.notes-panel { position: fixed; left: 0; right: 0; z-index: 19; bottom: calc(52px + env(safe-area-inset-bottom, 0px)); background: var(--surface2); border-top: 1px solid var(--line);
+  padding: .8rem max(16px, env(safe-area-inset-right, 0px)) .9rem max(16px, env(safe-area-inset-left, 0px)); max-height: 38vh; overflow-y: auto; font-size: .94rem; }
+.notes-panel[hidden] { display: none; }
+.notes-panel strong { font-size: .74rem; letter-spacing: .1em; text-transform: uppercase; color: var(--accent); display: block; margin-bottom: .2rem; }
+
+@media (max-width: 860px) {
+  .g3, .g4, .g5, .matrix { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .split, .cover { grid-template-columns: minmax(0, 1fr); }
+  .steps { grid-template-columns: minmax(0, 1fr); }
+  .step, .step:first-child, .step:last-child { border-radius: 0; border-left: 1px solid var(--line); }
+  .step + .step { border-top: 0; }
+  .step:first-child { border-radius: 10px 10px 0 0; }
+  .step:last-child { border-radius: 0 0 10px 10px; }
+  .states { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 560px) {
+  .g2, .g3, .g4, .g5, .matrix { grid-template-columns: minmax(0, 1fr); }
+  .bar { grid-template-columns: minmax(0, 1fr) 2.2rem; }
+  .bar .track { grid-column: 1 / -1; order: 3; }
+  .bar-ui .brand { display: none; }
+  .bar-ui { justify-content: center; }
+  .lots { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (prefers-reduced-motion: reduce) { .progress { transition: none; } }
+
+/* ---------- animaciones ---------- */
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes flow { to { stroke-dashoffset: -22; } }
+@keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 50% { box-shadow: 0 0 0 5px var(--bad-soft); } }
+.slide.active .rv { animation: rise .55s cubic-bezier(.2, .7, .2, 1) both; animation-delay: calc(var(--i, 0) * 55ms); }
+.slide.active svg .ln-ev { animation: flow 1s linear infinite; }
+.lot.bad { animation: pulse 2.2s ease-in-out infinite; }
+.card { transition: transform .2s ease, border-color .2s ease; }
+.card:hover { transform: translateY(-2px); border-color: var(--accent); }
+.step { transition: background .3s ease, border-color .3s ease; }
+.step.on { background: var(--accent-soft); border-color: var(--accent); }
+.state { transition: background .3s ease, border-color .3s ease, transform .3s ease; }
+.state.on { border-color: var(--accent); background: var(--accent-soft); transform: translateY(-3px); }
+.state.on[data-cb="open"] { border-color: var(--bad); background: var(--bad-soft); }
+.state.on[data-cb="half"] { border-color: var(--warn); background: var(--warn-soft); }
+
+/* ---------- controles interactivos ---------- */
+.ctrls { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .9rem 0 .7rem; }
+.sw { display: inline-flex; gap: .45rem; align-items: center; padding: .3rem .7rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); cursor: pointer; font-size: .86rem; }
+.sw input { accent-color: var(--accent); margin: 0; }
+.btn.pri { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+.btn:disabled { opacity: .5; cursor: default; }
+.log { font-family: var(--font-mono); font-size: .78rem; background: var(--surface2); border: 1px solid var(--line); border-radius: 8px; padding: .55rem .75rem; min-height: 5.2rem; max-height: 9.4rem; overflow-y: auto; display: grid; gap: .2rem; align-content: start; }
+.log .ll { animation: rise .3s ease both; color: var(--muted); }
+.log .ll.ok { color: var(--accent); } .log .ll.warn { color: var(--warn); } .log .ll.bad { color: var(--bad); }
+.detail { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: .9rem 1.1rem; min-height: 8.4rem; }
+.detail h3 { margin-bottom: .3rem; }
+.detail p { font-size: .92rem; margin-bottom: .45rem; }
+.svc { cursor: pointer; outline: none; }
+.svc:hover rect:first-of-type, .svc.sel rect:first-of-type { stroke: var(--accent); stroke-width: 2.4; }
+.svc:focus-visible rect:first-of-type { stroke: var(--accent); stroke-width: 3; }
+.evdot { fill: var(--accent); stroke: var(--bg); stroke-width: 2; }
+.lot { border: 0; cursor: pointer; text-align: left; transition: transform .15s ease, background .3s ease; }
+.lot:hover { transform: scale(1.04); }
+.lot[aria-pressed="true"] { outline: 2px solid var(--fg); outline-offset: 2px; }
+.lotctl { margin-top: 1rem; display: grid; gap: .5rem; }
+.lotctl label { font-size: .9rem; }
+input[type="range"] { width: 100%; accent-color: var(--accent); touch-action: pan-y; }
+.lotout { min-height: 3.2rem; font-size: .9rem; display: grid; gap: .3rem; }
+.hint { margin-top: 1.1rem; }
+.pip { width: 16px; height: 16px; border-radius: 4px; background: var(--surface2); border: 1px solid var(--line); display: inline-block; transition: background .25s ease; }
+.pip.f { background: var(--bad); border-color: var(--bad); }
+.pips { display: flex; gap: 6px; align-items: center; margin: .8rem 0 .2rem; font-size: .84rem; color: var(--muted); }
+.rules { display: grid; gap: .55rem; }
+.rule { display: grid; grid-template-columns: auto minmax(0, 13rem) minmax(0, 1fr) 2.2rem; gap: .8rem; align-items: center; padding: .4rem .6rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); cursor: pointer; font-size: .92rem; }
+.rule input { accent-color: var(--accent); margin: 0; }
+.rule .track { height: 12px; background: var(--surface2); border-radius: 4px; overflow: hidden; display: block; }
+.rule .fill { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 4px; transition: width .45s cubic-bezier(.2, .7, .2, 1); }
+.rule b { font-family: var(--font-mono); font-weight: 500; text-align: right; }
+.score { display: flex; align-items: baseline; gap: .8rem; flex-wrap: wrap; margin-bottom: .6rem; }
+.score .num { font-family: var(--font-display); font-size: clamp(2.6rem, 6vw, 4rem); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.scalewrap { position: relative; padding-top: 10px; }
+.marker { position: absolute; top: 0; width: 0; height: 0; left: 0; border-left: 7px solid transparent; border-right: 7px solid transparent; border-top: 9px solid var(--fg); transform: translateX(-7px); transition: left .45s cubic-bezier(.2, .7, .2, 1); }
+.filters { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: 1rem; align-items: center; }
+.filters .btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.matrix li { transition: opacity .25s ease, transform .25s ease; }
+.matrix li.dim { opacity: .25; transform: scale(.98); }
+.mod { font-family: var(--font-mono); font-size: .68rem; color: var(--muted); margin-left: .4rem; }
+.step[role="button"] { cursor: pointer; }
+.step[role="button"]:hover { border-color: var(--accent); }
+.secout { min-height: 3.1rem; margin-top: 1rem; }
+
+/* ---------- índice de diapositivas ---------- */
+.overview { position: fixed; inset: 0; z-index: 30; background: var(--bg); overflow-y: auto;
+  padding-block: calc(24px + env(safe-area-inset-top, 0px)) 80px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.overview[hidden] { display: none; }
+.ov-grid { max-width: 1180px; margin: 0 auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.ov-item { display: flex; gap: .8rem; align-items: center; text-align: left; padding: .8rem 1rem; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); cursor: pointer; font-weight: 500; min-width: 0; }
+.ov-item:hover { border-color: var(--accent); }
+.ov-item.cur { background: var(--accent-soft); border-color: var(--accent); }
+.ov-item .ovn { font-family: var(--font-mono); font-size: .8rem; color: var(--accent); min-width: 1.6rem; }
+.ov-title { max-width: 1180px; margin: 0 auto 1rem; font-family: var(--font-display); font-size: 1.4rem; font-weight: 700; }
+@media (max-width: 860px) { .ov-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .rule { grid-template-columns: auto minmax(0, 1fr) 2.2rem; } .rule .track { grid-column: 1 / -1; order: 4; } }
+@media (max-width: 560px) { .ov-grid { grid-template-columns: minmax(0, 1fr); } #fsBtn { display: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .slide.active .rv, .slide.active svg .ln-ev, .lot.bad, .log .ll { animation: none; }
+  .card, .step, .state, .rule .fill, .marker, .matrix li { transition: none; }
+}
+</style>
+</head>
+<body>
+
+<main class="deck" id="deck" aria-label="Presentación de Agrónoma DSS">
+
+<!-- 1 · Portada -->
+<section class="slide" aria-label="Portada"><div class="inner">
+  <div class="cover">
+    <div>
+      <p class="kicker">Examen final · Programación Distribuida y Componentes</p>
+      <h1>Agrónoma DSS</h1>
+      <p class="lead">Sistema de soporte a la toma de decisiones para productores agropecuarios, construido como plataforma distribuida de servicios independientes.</p>
+      <div class="names"><span>Constanza Baigorria</span><span>Valentina Rosales Mercado</span></div>
+      <p class="small hint">Flechas para avanzar · G índice · N notas · F pantalla completa</p>
+    </div>
+    <div>
+      <div class="lots" id="lots" role="group" aria-label="Lotes de ejemplo. Elegí uno para cambiar su humedad."><button class="lot ok" type="button" data-v="31" aria-pressed="false"><span>L1</span><b>31 %</b></button><button class="lot bad" type="button" data-v="12" aria-pressed="true"><span>L2</span><b>12 %</b></button><button class="lot ok" type="button" data-v="27" aria-pressed="false"><span>L3</span><b>27 %</b></button><button class="lot warn" type="button" data-v="22" aria-pressed="false"><span>L4</span><b>22 %</b></button><button class="lot ok" type="button" data-v="34" aria-pressed="false"><span>L5</span><b>34 %</b></button><button class="lot warn" type="button" data-v="18" aria-pressed="false"><span>L6</span><b>18 %</b></button><button class="lot ok" type="button" data-v="29" aria-pressed="false"><span>L7</span><b>29 %</b></button><button class="lot bad" type="button" data-v="14" aria-pressed="false"><span>L8</span><b>14 %</b></button><button class="lot ok" type="button" data-v="36" aria-pressed="false"><span>L9</span><b>36 %</b></button><button class="lot ok" type="button" data-v="26" aria-pressed="false"><span>L10</span><b>26 %</b></button><button class="lot warn" type="button" data-v="23" aria-pressed="false"><span>L11</span><b>23 %</b></button><button class="lot ok" type="button" data-v="33" aria-pressed="false"><span>L12</span><b>33 %</b></button></div>
+      <div class="lotctl">
+        <label for="moist">Humedad del <strong id="lotName">L2</strong>: <b id="moistVal">12 %</b></label>
+        <input type="range" id="moist" min="5" max="40" value="12">
+        <div class="lotout" id="lotOut" aria-live="polite"></div>
+      </div>
+      <div class="legend"><span>Datos de ejemplo. Elegí un lote y mové el control.</span><span>&lt; 15 % crítica</span><span>&lt; 25 % advertencia</span></div>
+    </div>
+  </div>
+</div>
+<aside class="notes">Presentarnos y decir qué es el proyecto en una frase: un DSS agropecuario hecho como sistema distribuido. El mosaico es interactivo: elegir un lote y mover la humedad muestra cuándo las reglas generan una alerta crítica (menos de 15 %) o una advertencia (menos de 25 %). Anticipar la estructura: problema, arquitectura, comunicación, seguridad, tolerancia a fallos, DSS, y por último qué aplicamos del teórico y qué quedó afuera. Con G se abre el índice para saltar a cualquier diapositiva.</aside></section>
+
+<!-- 2 · Problema -->
+<section class="slide" aria-label="Problema"><div class="inner">
+  <p class="kicker">El problema</p>
+  <h2 class="wide">Los datos para decidir están repartidos en planillas y fuentes externas</h2>
+  <div class="split">
+    <div>
+      <p class="lead">Humedad del suelo, lluvias, temperatura, stock de los silos, cotizaciones de granos y tipo de cambio deberían leerse juntos. Hoy se miran por separado.</p>
+      <div class="callout"><strong>Objetivo:</strong> una plataforma distribuida, segura y escalable, organizada en servicios independientes, que entregue indicadores, alertas y recomendaciones explicables y trazables.</div>
+    </div>
+    <div class="grid g2">
+      <div class="card"><h3>Entradas</h3><p class="small">Sensores de campo, clima (Open-Meteo), silos, cotizaciones (granos.ar), dólar (DolarAPI), registros manuales.</p></div>
+      <div class="card"><h3>Reglas</h3><p class="small">Reglas de negocio y ponderaciones explícitas. No usa Machine Learning: cada decisión se puede reproducir.</p></div>
+      <div class="card"><h3>Salidas</h3><p class="small">Alertas en tiempo real (SSE), correo opcional, índice de oportunidad de venta y tablero agregado.</p></div>
+      <div class="card"><h3>Usuarios</h3><p class="small">Administrador de la cuenta y empleados, aislados por cuenta y por estancia.</p></div>
+    </div>
+  </div>
+</div>
+<aside class="notes">Plantear el problema con un ejemplo concreto: para decidir si vender soja hace falta cruzar precio, tendencia, margen, humedad del grano y stock del silo. Remarcar que el DSS es basado en reglas y que eso fue una decisión: se puede explicar cada recomendación, que es lo que pide el dominio.</aside></section>
+
+<!-- 3 · Funcionalidades -->
+<section class="slide" aria-label="Funcionalidades"><div class="inner">
+  <p class="kicker">Qué hace</p>
+  <h2>Seis dominios, cada uno con su servicio</h2>
+  <div class="grid g3">
+    <div class="card"><span class="tag">campo</span><h3>Campo y clima</h3><p class="small">Estancias, lotes, sensores, lecturas idempotentes y lluvia. Clima con respaldo en el último dato guardado.</p></div>
+    <div class="card"><span class="tag">silos</span><h3>Silos</h3><p class="small">Silos y silobolsas, temperatura y humedad, movimientos con stock derivado y control de concurrencia.</p></div>
+    <div class="card"><span class="tag">mercado</span><h3>Mercado</h3><p class="small">Soja, maíz y trigo, dólar e insumos. Margen por hectárea e índice de oportunidad de venta.</p></div>
+    <div class="card"><span class="tag">alertas</span><h3>Alertas</h3><p class="small">Reglas, ciclo de vida activa → atendida → resuelta, objetivos de precio, SSE y correo.</p></div>
+    <div class="card"><span class="tag">auth</span><h3>Cuentas y acceso</h3><p class="small">Contratación simulada, primer ingreso obligatorio, empleados por código de estancia, tokens de persona y de dispositivo.</p></div>
+    <div class="card"><span class="tag">api</span><h3>Tablero agregado</h3><p class="small"><code>/v1/resumen</code> junta lotes, silos y alertas activas en una sola consulta.</p></div>
+  </div>
+  <p class="small" style="margin-top:1rem">Planes de la contratación simulada: <code>core</code> (1 estancia, 5 lotes), <code>pro</code> (5 estancias, 50 lotes) y <code>enterprise</code> sin límite. Campo aplica los límites con <code>403 limite_plan</code>.</p>
+</div>
+<aside class="notes">Recorrer rápido los dominios. Mencionar que Campo es dueño de la cuenta y los planes, y que es la autoridad de contexto: sabe a qué cuenta, rol y estancia pertenece cada usuario. Si preguntan por sensores reales: no hay integración física, las lecturas llegan con un token de dispositivo o se simulan.</aside></section>
+
+<!-- 4 · Arquitectura -->
+<section class="slide" aria-label="Arquitectura"><div class="inner">
+  <p class="kicker">Módulos 1 y 2 · Arquitectura</p>
+  <h2 class="wide">Un único punto de entrada y una base de datos por servicio</h2>
+  <div class="diagram"><svg viewBox="0 0 900 312" role="group" aria-label="Diagrama interactivo: frontend, API Gateway, cinco servicios con su base de datos y flujo de eventos hacia Alertas">
+    <defs>
+      <marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="arr" d="M0 0L10 5L0 10z"/></marker>
+      <marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="arr-m" d="M0 0L10 5L0 10z"/></marker>
+    </defs>
+    <rect class="b" x="20" y="14" width="190" height="56" rx="8"/><text x="115" y="39" text-anchor="middle">Frontend React</text><text class="t-mute" x="115" y="57" text-anchor="middle">agronoma.site</text>
+    <g class="svc" data-svc="gateway" tabindex="0" role="button" aria-label="API Gateway"><rect class="b-acc" x="300" y="14" width="300" height="56" rx="8"/><text class="on-acc" x="450" y="39" text-anchor="middle">API Gateway</text><text class="on-acc" style="font-weight:400;font-size:12px" x="450" y="57" text-anchor="middle">sin base de datos · /v1/{servicio}/{ruta}</text></g>
+    <path class="ln" d="M210 42H300" marker-end="url(#a2)"/>
+    <path class="ln" d="M450 70V115M95 115H795M95 115V160M270 115V160M445 115V160M620 115V160M795 115V160"/>
+      <g class="svc" data-svc="auth" tabindex="0" role="button" aria-label="Auth"><rect class="b" x="20" y="160" width="150" height="82" rx="8"/><text x="95" y="184" text-anchor="middle">Auth</text><text class="t-mute" x="95" y="201" text-anchor="middle">identidad y tokens</text><rect class="b-db" x="42" y="212" width="106" height="20" rx="5"/><text class="t-mute" style="font-size:11px" x="95" y="226" text-anchor="middle">BD propia</text></g>
+      <g class="svc" data-svc="campo" tabindex="0" role="button" aria-label="Campo"><rect class="b" x="195" y="160" width="150" height="82" rx="8"/><text x="270" y="184" text-anchor="middle">Campo</text><text class="t-mute" x="270" y="201" text-anchor="middle">cuenta, lotes, sensores</text><rect class="b-db" x="217" y="212" width="106" height="20" rx="5"/><text class="t-mute" style="font-size:11px" x="270" y="226" text-anchor="middle">BD propia</text></g>
+      <g class="svc" data-svc="silos" tabindex="0" role="button" aria-label="Silos"><rect class="b" x="370" y="160" width="150" height="82" rx="8"/><text x="445" y="184" text-anchor="middle">Silos</text><text class="t-mute" x="445" y="201" text-anchor="middle">stock y mediciones</text><rect class="b-db" x="392" y="212" width="106" height="20" rx="5"/><text class="t-mute" style="font-size:11px" x="445" y="226" text-anchor="middle">BD propia</text></g>
+      <g class="svc" data-svc="mercado" tabindex="0" role="button" aria-label="Mercado"><rect class="b" x="545" y="160" width="150" height="82" rx="8"/><text x="620" y="184" text-anchor="middle">Mercado</text><text class="t-mute" x="620" y="201" text-anchor="middle">precios e índice de venta</text><rect class="b-db" x="567" y="212" width="106" height="20" rx="5"/><text class="t-mute" style="font-size:11px" x="620" y="226" text-anchor="middle">BD propia</text></g>
+      <g class="svc" data-svc="alertas" tabindex="0" role="button" aria-label="Alertas"><rect class="b-soft" x="720" y="160" width="150" height="82" rx="8"/><text class="t-acc" x="795" y="184" text-anchor="middle">Alertas</text><text class="t-mute" x="795" y="201" text-anchor="middle">reglas, SSE, correo</text><rect class="b-db" x="742" y="212" width="106" height="20" rx="5"/><text class="t-mute" style="font-size:11px" x="795" y="226" text-anchor="middle">BD propia</text></g>
+    <path class="ln-ev" d="M270 242V274H795V244" marker-end="url(#a1)"/>
+    <path class="ln-ev" d="M445 242V274M620 242V274"/>
+    <text class="t-acc" x="530" y="298" text-anchor="middle">eventos v2: outbox → RabbitMQ (respaldo HTTP)</text>
+    <circle class="evdot" id="evDot" r="7" cx="0" cy="0" style="display:none"><animateMotion id="evAnim" dur="2.2s" begin="indefinite" fill="freeze" path="M270 242V274H795V244"/></circle>
+  </svg></div>
+  <div class="ctrls"><span class="small">Reproducir un evento publicado por:</span>
+    <button class="btn" type="button" data-prod="270">Campo</button><button class="btn" type="button" data-prod="445">Silos</button><button class="btn" type="button" data-prod="620">Mercado</button></div>
+  <div class="detail" id="svcDetail" aria-live="polite"><h3 id="svcTitle"></h3><p id="svcText"></p><p class="small" id="svcDep"></p></div>
+</div>
+<aside class="notes">Clasificación según el teórico: infraestructura distribuida y cliente-servidor; desarrollo por microservicios por dominio. El Gateway es la única puerta pública. Cada servicio tiene su propia base MySQL/MariaDB y no hay JOIN entre ellas: las relaciones son referencias lógicas. Interactivo: hacer clic en cada servicio abre su responsabilidad y sus dependencias; los botones reproducen un evento viajando desde el productor hasta Alertas por la outbox y RabbitMQ.</aside></section>
+
+<!-- 5 · 4+1 -->
+<section class="slide" aria-label="Modelo 4+1"><div class="inner">
+  <p class="kicker">Módulo 1 · Modelo 4+1 de Kruchten</p>
+  <h2 class="wide">Cuatro vistas del mismo sistema, validadas con escenarios</h2>
+  <div class="grid g2">
+    <div class="card"><span class="tag">Vista lógica</span><p class="small" style="color:var(--fg)">Cuentas y planes, estancias, lotes, cultivos, sensores, lecturas, silos, movimientos, cotizaciones, índices de venta, reglas y alertas. Cada concepto pertenece a un servicio.</p></div>
+    <div class="card"><span class="tag">Vista de desarrollo</span><p class="small" style="color:var(--fg)">Siete proyectos independientes: front, api, auth, campo, silos, mercado y alertas. React en el cliente y Laravel/PHP en el backend.</p></div>
+    <div class="card"><span class="tag">Vista de procesos</span><p class="small" style="color:var(--fg)">REST para lo inmediato; eventos con outbox para lo diferible; SSE; webhook firmado; transacciones, bloqueos e idempotencia; timeouts y circuit breaker.</p></div>
+    <div class="card"><span class="tag">Vista física</span><p class="small" style="color:var(--fg)">cPanel con un subdominio por servicio y una base por servicio. Externos: CloudAMQP, SMTP, Open-Meteo, granos.ar y DolarAPI.</p></div>
+  </div>
+  <div class="callout" style="margin-top:1rem"><strong>Escenarios (+1):</strong> lectura de un sensor · dos salidas simultáneas de un silo · contratación de una cuenta · objetivo de precio. Cada uno atraviesa las cuatro vistas.</div>
+</div>
+<aside class="notes">Explicar que el +1 no es una quinta vista sino el recorrido que valida las otras cuatro. Elegir un escenario para ejemplificar: la lectura de sensor pasa por el token de dispositivo (lógica), el Gateway y Campo (desarrollo), la outbox y los eventos (procesos) y los subdominios y CloudAMQP (física).</aside></section>
+
+<!-- 6 · Infraestructura -->
+<section class="slide" aria-label="Infraestructura"><div class="inner">
+  <p class="kicker">Módulo 2 · Arquitectura de infraestructura</p>
+  <h2 class="wide">Distribuida y cliente-servidor, sin alta disponibilidad todavía</h2>
+  <div class="split">
+    <div class="tablewrap"><table>
+      <thead><tr><th>Concepto del teórico</th><th>En Agrónoma</th></tr></thead>
+      <tbody>
+        <tr><td>Procesamiento distribuido</td><td><span class="pill p-ok">Aplica</span> servicios autónomos, sin memoria compartida</td></tr>
+        <tr><td>Cliente-servidor</td><td><span class="pill p-ok">Aplica</span> frontend → Gateway → servicios</td></tr>
+        <tr><td>Microservicios</td><td><span class="pill p-ok">Aplica</span> API y base propias por servicio</td></tr>
+        <tr><td>Centralizado</td><td><span class="pill p-warn">En parte</span> el Gateway concentra el acceso</td></tr>
+        <tr><td>Paralelo y P2P</td><td><span class="pill p-mute">No aplica</span></td></tr>
+        <tr><td>Alta disponibilidad</td><td><span class="pill p-bad">No implementada</span></td></tr>
+      </tbody>
+    </table></div>
+    <div>
+      <h3>Qué pasa si cae…</h3>
+      <ul class="clean tight">
+        <li><strong>El Gateway:</strong> se pierde el acceso general al backend.</li>
+        <li><strong>Auth:</strong> los tokens ya validados siguen valiendo por la caché (60 s personas, 5 s dispositivos).</li>
+        <li><strong>Campo:</strong> Silos, Mercado, Alertas y el resumen no pueden resolver el contexto del usuario.</li>
+        <li><strong>Una base:</strong> se detiene el dominio que depende de ella.</li>
+      </ul>
+      <p class="small" style="margin-top:1rem">Lo que sí reduce el impacto: persistencia separada, outbox, último dato guardado y resumen parcial.</p>
+    </div>
+  </div>
+</div>
+<aside class="notes">Esta es la diapositiva donde conviene ser honestos: el sistema es distribuido pero no tolerante a fallos completo. Separar en servicios movió los puntos únicos de fallo, no los eliminó. Es exactamente el ejemplo del teórico del WordPress con servidor web y base separados. La redundancia es trabajo futuro.</aside></section>
+
+<!-- 7 · Gateway -->
+<section class="slide" aria-label="API Gateway"><div class="inner">
+  <p class="kicker">Módulos 4 y 6 · Middleware y patrones</p>
+  <h2 class="wide">El API Gateway es proxy en unas rutas y fachada en otras</h2>
+  <div class="split">
+    <div>
+      <ul class="clean tight">
+        <li><strong>Autenticación:</strong> valida cada Bearer token con Auth; solo un <code>401 token_invalido</code> cierra la sesión.</li>
+        <li><strong>Identidad y contexto:</strong> reconstruye las cabeceras <code>X-*</code> y pide a Campo el contexto de cuenta y estancia en cada pedido.</li>
+        <li><strong>Borde:</strong> CORS, rate limiting por IP y por persona (<code>429</code> con <code>Retry-After</code>), Request ID.</li>
+        <li><strong>Resiliencia:</strong> timeouts por servicio, reintento acotado de algunos <code>GET</code> y circuit breaker por servicio.</li>
+        <li><strong>Aislamiento:</strong> cualquier ruta con <code>interno</code> responde <code>404</code>.</li>
+        <li><strong>Sin reglas de negocio:</strong> la autorización fina la deciden los servicios.</li>
+      </ul>
+    </div>
+    <div>
+      <div class="chips" style="margin-bottom:.8rem"><span class="pill p-info">Proxy: reenvía</span><span class="pill p-ok">Fachada: coordina</span></div>
+      <p class="small"><code>GET /v1/resumen</code> consulta lotes, silos y alertas en paralelo. Apagá un servicio y mirá cómo responde.</p>
+      <div class="ctrls">
+        <label class="sw"><input type="checkbox" id="fSilos"> Silos no responde</label>
+        <label class="sw"><input type="checkbox" id="fAlertas"> Alertas no responde</label>
+        <label class="sw"><input type="checkbox" id="fCampo"> Campo no resuelve el contexto</label>
+      </div>
+      <pre id="resumenOut" aria-live="polite"></pre>
+      <p class="small" style="margin-top:.6rem">Forma de la respuesta, abreviada.</p>
+    </div>
+  </div>
+</div>
+<aside class="notes">Un patrón describe una intención, no un producto: el mismo Gateway es reverse proxy cuando reenvía y fachada cuando arma el resumen. Interactivo: con Silos o Alertas caídos el resumen responde 200 con parcial verdadero y lista las omisiones; solo si falla la resolución del contexto en Campo responde 503. Si preguntan por el punto único de falla: es la limitación del Gateway sin réplicas; se mitiga con la caché de validación, pero no se replica.</aside></section>
+
+<!-- 8 · Comunicación -->
+<section class="slide" aria-label="Comunicación"><div class="inner">
+  <p class="kicker">Módulo 3 · Comunicación</p>
+  <h2 class="wide">REST cuando hace falta la respuesta, eventos cuando se puede esperar</h2>
+  <div class="split">
+    <div>
+      <h3>Síncrona (HTTP/REST)</h3>
+      <div class="tablewrap"><table>
+        <thead><tr><th>Origen → destino</th><th>Para qué</th></tr></thead>
+        <tbody>
+          <tr><td>Gateway → Auth</td><td>Validar tokens</td></tr>
+          <tr><td>Gateway → Campo</td><td>Contexto de cuenta y estancia</td></tr>
+          <tr><td>Auth ↔ Campo</td><td>Crear cuenta, tokens de dispositivo, compensar</td></tr>
+          <tr><td>Silos → Campo</td><td>Validar estancia y cultivo</td></tr>
+          <tr><td>Mercado → Silos</td><td>Resumen del silo para el índice</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+    <div>
+      <h3>Asíncrona (eventos v2)</h3>
+      <div class="tablewrap"><table>
+        <thead><tr><th>Evento</th><th>Productor</th><th>Routing key</th></tr></thead>
+        <tbody>
+          <tr><td><code>lectura_recibida</code></td><td>Campo</td><td><code>lectura.recibida</code></td></tr>
+          <tr><td><code>silo_temperatura</code></td><td>Silos</td><td><code>silo.temperatura</code></td></tr>
+          <tr><td><code>cotizacion_actualizada</code></td><td>Mercado</td><td><code>cotizacion.actualizada</code></td></tr>
+          <tr><td><code>indice_venta_calculado</code></td><td>Mercado</td><td><code>indice.venta</code></td></tr>
+        </tbody>
+      </table></div>
+      <p class="small" style="margin-top:.8rem">Orientada a flujo: feed <strong>SSE</strong> de alertas hacia el frontend, con conexiones de unos 25 s y reconexión del cliente. Entrada externa: <strong>webhook</strong> firmado de cotizaciones.</p>
+    </div>
+  </div>
+</div>
+<aside class="notes">Costo de lo síncrono: si el servicio consultado no responde, la operación falla de forma controlada con un 503 uniforme en lugar de seguir sin confirmar. Lo asíncrono se usa para hechos que pueden procesarse después. Los eventos son hechos en pasado y los consume solo Alertas. El feed SSE es una notificación, no un registro: la fuente de verdad es la API REST, por eso el frontend combina SSE con polling.</aside></section>
+
+<!-- 9 · Outbox -->
+<section class="slide" aria-label="Outbox y entrega"><div class="inner">
+  <p class="kicker">Módulo 3 · Semánticas de entrega</p>
+  <h2 class="wide">Transactional Outbox: el evento nace en la misma transacción que el cambio</h2>
+  <div class="steps">
+    <div class="step" data-step="1"><span class="n">1</span><h3>Transacción</h3><p>Cambia el estado de negocio e inserta el evento en <code>eventos_salida</code>.</p></div>
+    <div class="step" data-step="2"><span class="n">2</span><h3>COMMIT</h3><p>Ambos quedan guardados, o ninguno.</p></div>
+    <div class="step" data-step="3"><span class="n">3</span><h3>Despacho</h3><p>Después de responder y por cron HTTP. Primero RabbitMQ, luego HTTP.</p></div>
+    <div class="step" data-step="4"><span class="n">4</span><h3>Reintentos</h3><p>Hasta 8 intentos, con esperas de 30 s a 4 h, siempre con el mismo <code>event_id</code>.</p></div>
+    <div class="step" data-step="5"><span class="n">5</span><h3>Alertas</h3><p>Descarta duplicados y eventos viejos, evalúa reglas, genera la alerta.</p></div>
+  </div>
+  <div class="ctrls">
+    <label class="sw"><input type="checkbox" id="obRmq"> RabbitMQ caído</label>
+    <label class="sw"><input type="checkbox" id="obHttp"> HTTP a Alertas caído</label>
+    <button class="btn pri" type="button" id="obSend">Crear evento</button>
+    <button class="btn" type="button" id="obAgain">Reintentar o reenviar</button>
+    <button class="btn" type="button" id="obReset">Reiniciar</button>
+    <span id="obStatus" class="pill p-mute">sin eventos</span>
+  </div>
+  <div class="log" id="obLog" aria-live="polite"></div>
+  <div class="grid g2" style="margin-top:1rem">
+    <div class="callout"><strong>Garantía:</strong> at-least-once en el productor más procesamiento idempotente en Alertas. Es la forma práctica de acercarse a "exactamente una vez".</div>
+    <div class="callout warn"><strong>Límite conocido:</strong> los mensajes se retiran de RabbitMQ antes de guardarse como job. Si falla ese guardado, pueden perderse. Los eventos <code>fallido</code> se reencolan a mano.</div>
+  </div>
+</div>
+<aside class="notes">Conexión directa con el teórico: exactamente una vez no la da la red, se construye con al menos una vez más deduplicación con un ID. Eso es el event_id. Interactivo: crear un evento y probar cuatro casos. Todo sano: sale por RabbitMQ. RabbitMQ caído: cae al respaldo HTTP. Ambos caídos: queda pendiente y reintenta hasta 8 veces, luego pasa a fallido. Con un evento ya entregado, reenviarlo muestra que Alertas lo descarta por duplicado. Mencionar la ventana de pérdida porque es una limitación documentada.</aside></section>
+
+<!-- 10 · Consistencia -->
+<section class="slide" aria-label="Consistencia y concurrencia"><div class="inner">
+  <p class="kicker">Módulos 3 y 5 · Consistencia</p>
+  <h2 class="wide">Repetir, desordenar o competir no debe romper el estado</h2>
+  <div class="grid g2">
+    <div class="card"><h3>Idempotencia</h3><p class="small" style="color:var(--fg)">Lecturas: dispositivo + secuencia. Movimientos de silo: <code>clave_idempotencia</code>. Índice de venta: cuenta + clave. Eventos y webhooks: <code>event_id</code>.</p></div>
+    <div class="card"><h3>Orden de lecturas y eventos</h3><p class="small" style="color:var(--fg)">Cada dispositivo lleva una secuencia creciente, así Campo no depende del reloj del sensor. Alertas guarda el instante del último evento por lote, silo, índice y cotización y descarta los obsoletos con un <code>UPDATE</code> atómico. No usa relojes de Lamport.</p></div>
+    <div class="card"><h3>Concurrencia</h3><p class="small" style="color:var(--fg)">Dos salidas simultáneas de un silo se serializan con transacción y <code>lockForUpdate()</code>. El stock se deriva de los movimientos, no se guarda, así que no se desfasa.</p></div>
+    <div class="card"><h3>Compensaciones</h3><p class="small" style="color:var(--fg)">La contratación abarca Auth, Campo y el correo. Si el correo falla, se elimina el usuario y se compensa en Campo, y se responde <code>503</code>.</p></div>
+  </div>
+</div>
+<aside class="notes">Ejemplo hipotético para contar: dos retiros de 1.000 de un silo con 1.500. Sin bloqueo los dos aprueban; con la transacción y el bloqueo de fila, el segundo calcula con el stock ya reducido y se rechaza. Es el mismo problema de la condición de carrera que muestra el teórico con el actor model, resuelto con locks de base de datos. Las compensaciones son de mejor esfuerzo y son idempotentes.</aside></section>
+
+<!-- 11 · Seguridad -->
+<section class="slide" aria-label="Seguridad"><div class="inner">
+  <p class="kicker">Módulo 5 · Seguridad</p>
+  <h2 class="wide">El cliente nunca puede declarar quién es ni a qué cuenta pertenece</h2>
+  <div class="steps">
+    <div class="step" role="button" tabindex="0" data-sd="El cliente solo aporta el Bearer token. Si manda cabeceras X-* (por ejemplo, una cuenta ajena), el Gateway las descarta."><span class="n">1</span><h3>Cliente</h3><p>Envía un Bearer token. Cualquier <code>X-*</code> que traiga se descarta.</p></div>
+    <div class="step" role="button" tabindex="0" data-sd="El Gateway valida el token con Auth y arma desde cero las cabeceras de identidad y contexto. Ni siquiera copia el Request ID del cliente."><span class="n">2</span><h3>Gateway</h3><p>Valida el token con Auth y arma las cabeceras internas.</p></div>
+    <div class="step" role="button" tabindex="0" data-sd="Campo no confía en cabeceras: recalcula usuario, cuenta, rol y estancia desde su propia base a partir del usuario autenticado."><span class="n">3</span><h3>Campo</h3><p>Resuelve <code>{usuario, cuenta, rol, estancia}</code> desde su base.</p></div>
+    <div class="step" role="button" tabindex="0" data-sd="Silos, Mercado y Alertas aceptan solo pedidos con X-Gateway-Secret (comparación en tiempo constante) y filtran por cuenta y, para empleados, por estancia."><span class="n">4</span><h3>Servicios</h3><p>Aceptan solo pedidos con <code>X-Gateway-Secret</code> y filtran por cuenta.</p></div>
+    <div class="step" role="button" tabindex="0" data-sd="Un recurso de otra cuenta se trata como inexistente (404), sin revelar que existe."><span class="n">5</span><h3>Recurso ajeno</h3><p>Se trata como inexistente: <code>404</code>.</p></div>
+  </div>
+  <div class="ctrls" style="margin-bottom:0"><button class="btn pri" type="button" id="secSim">Simular suplantación</button><span class="small">O hacé clic en cada paso para ver el detalle.</span></div>
+  <div class="callout secout" id="secOut" aria-live="polite">Elegí un paso o simulá a un cliente que intenta hacerse pasar por otra cuenta.</div>
+  <div class="grid g3" style="margin-top:1rem">
+    <div class="card"><h3>Credenciales</h3><p class="small" style="color:var(--fg)">Contraseñas y tokens solo como hash (SHA-256). Personas: 24 h. Dispositivos: solo <code>lecturas:crear</code>. Límite de intentos de login.</p></div>
+    <div class="card"><h3>Webhook externo</h3><p class="small" style="color:var(--fg)">HMAC-SHA256 sobre el cuerpo, timestamp firmado, rate limiting y deduplicación atómica por <code>event_id</code>.</p></div>
+    <div class="card"><h3>Empleados</h3><p class="small" style="color:var(--fg)">Código de estancia aleatorio, de un solo uso, con vencimiento y guardado como huella HMAC. La cuenta sale del código, no del cliente.</p></div>
+  </div>
+</div>
+<aside class="notes">Relacionar con el teórico: confidencialidad, integridad y disponibilidad. El HMAC del webhook es integridad más autenticación del origen; el rate limiting apunta a disponibilidad. Autenticar y autorizar son capas distintas: Auth autentica, Campo resuelve el contexto y cada servicio autoriza. Interactivo: el botón recorre los cinco pasos con un cliente que intenta suplantar una cuenta. Limitación a declarar: se usa un único secreto compartido entre servicios; el bloqueo de /interno/* depende del Gateway. El repositorio incluye un informe de amenazas.</aside></section>
+
+<!-- 12 · Tolerancia a fallos -->
+<section class="slide" aria-label="Tolerancia a fallos"><div class="inner">
+  <p class="kicker">Módulos 5 y 6 · Tolerancia a fallos</p>
+  <h2 class="wide">Cortar a tiempo, degradar y seguir respondiendo</h2>
+  <div class="split">
+    <div>
+      <h3>Circuit breaker del Gateway (uno por servicio)</h3>
+      <div class="states">
+        <div class="state" data-cb="closed"><h3><span class="dot" style="background:var(--accent)"></span>Cerrado</h3><p>Las llamadas pasan y se cuentan los fallos.</p></div>
+        <div class="state" data-cb="open"><h3><span class="dot" style="background:var(--bad)"></span>Abierto</h3><p>Rechaza al instante, sin esperar el timeout.</p><p id="cbTimer" class="mono" style="margin-top:.3rem"></p></div>
+        <div class="state" data-cb="half"><h3><span class="dot" style="background:var(--warn)"></span>Semiabierto</h3><p>Deja pasar una llamada de prueba.</p></div>
+      </div>
+      <div class="pips" aria-label="Fallos seguidos"><span>Fallos seguidos:</span><span class="pip"></span><span class="pip"></span><span class="pip"></span><span class="pip"></span><span class="pip"></span><span>umbral 5</span></div>
+      <div class="ctrls">
+        <button class="btn pri" type="button" id="cbOk">Llamada exitosa</button>
+        <button class="btn" type="button" id="cbFail">Llamada fallida</button>
+        <button class="btn" type="button" id="cbSkip">Saltar los 30 s</button>
+        <button class="btn" type="button" id="cbReset">Reiniciar</button>
+      </div>
+      <div class="log" id="cbLog" aria-live="polite"></div>
+    </div>
+    <div>
+      <ul class="clean tight">
+        <li><strong>Timeouts</strong> por servicio. Reintento de algunos <code>GET</code> (fallo de conexión o 5xx sin código), nunca tras agotar un timeout ni en escrituras.</li>
+        <li><strong>Resumen degradable:</strong> devuelve los bloques disponibles y lista las <code>omisiones</code>.</li>
+        <li><strong>Proveedores externos:</strong> clima y mercado usan timeout, breaker y el último dato guardado, marcado <code>desactualizada</code>.</li>
+        <li><strong>Health checks:</strong> <code>/health/live</code> y <code>/health/ready</code> en cada servicio; <code>ready</code> verifica la base (en el Gateway, su configuración), no RabbitMQ ni los proveedores externos.</li>
+        <li><strong>Trazabilidad:</strong> un <code>X-Request-Id</code> viaja entre servicios y logs, pero no dentro de los eventos ni por RabbitMQ.</li>
+      </ul>
+    </div>
+  </div>
+</div>
+<aside class="notes">El breaker contiene el fallo pero no repara nada ni decide qué pasa con la operación; eso lo define el diseño: error controlado, respuesta parcial o último dato válido. Interactivo: marcar cinco llamadas fallidas seguidas abre el circuito, y mientras está abierto las llamadas se rechazan al instante. A los 30 s pasa a semiabierto (el botón salta la espera): una llamada exitosa lo cierra y una fallida lo vuelve a abrir. Los 5xx que traen un código propio se propagan y no cuentan para el breaker. Mercado tiene breakers propios hacia Campo, Silos, RabbitMQ, Alertas y proveedores.</aside></section>
+
+<!-- 13 · Reglas -->
+<section class="slide" aria-label="Reglas de alertas"><div class="inner">
+  <p class="kicker">El DSS · Reglas de alertas</p>
+  <h2 class="wide">Cinco reglas explícitas, con severidad y una alerta activa por entidad</h2>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Regla</th><th>Origen</th><th>Criterio</th><th>Severidad</th></tr></thead>
+    <tbody>
+      <tr><td><code>moisture</code></td><td>Lectura de sensor</td><td>Humedad del suelo menor a 15 % o menor a 25 %</td><td><span class="pill p-bad">crítica</span> <span class="pill p-warn">advertencia</span></td></tr>
+      <tr><td><code>no_rain</code></td><td>Lectura de sensor</td><td>15 días o más sin lluvia registrada</td><td><span class="pill p-warn">advertencia</span></td></tr>
+      <tr><td><code>silo_temp</code></td><td>Medición de silo</td><td>Núcleo sobre el límite del silo; más de 5 °C sobre el límite</td><td><span class="pill p-warn">advertencia</span> <span class="pill p-bad">crítica</span></td></tr>
+      <tr><td><code>market</code></td><td>Índice de venta</td><td>Veredicto <code>sell</code></td><td><span class="pill p-info">informativa</span></td></tr>
+      <tr><td><code>price_target</code></td><td>Cotización</td><td>Cumple el objetivo de precio de la cuenta, con enfriamiento de 24 h</td><td><span class="pill p-info">informativa</span></td></tr>
+    </tbody>
+  </table></div>
+  <p class="small" style="margin-top:1rem">Una nueva evaluación puede escalar una alerta activa a una severidad mayor, nunca degradarla. Las alertas <code>market</code> y <code>price_target</code> las ve solo el administrador.</p>
+</div>
+<aside class="notes">Las reglas son globales y se cargan por seeders, no se editan por API. Cada alerta es explicable: se sabe qué regla, qué dato y qué umbral la disparó. El ciclo de vida de la alerta es activa, atendida, resuelta. Las lecturas simuladas generan alertas pero no mandan correo.</aside></section>
+
+<!-- 14 · Índice -->
+<section class="slide" aria-label="Índice de oportunidad de venta"><div class="inner">
+  <p class="kicker">El DSS · Índice de oportunidad de venta</p>
+  <h2 class="wide">Un puntaje de 0 a 100 como suma de cinco reglas ponderadas</h2>
+  <div class="split">
+    <div>
+      <div class="rules" id="rules"><label class="rule" data-k="margen"><input type="checkbox" checked><span>Margen por hectárea</span><span class="track"><span class="fill"></span></span><b>25</b></label><label class="rule" data-k="tend"><input type="checkbox"><span>Tendencia de precio</span><span class="track"><span class="fill"></span></span><b>25</b></label><label class="rule" data-k="hum"><input type="checkbox" checked><span>Humedad del grano</span><span class="track"><span class="fill"></span></span><b>20</b></label><label class="rule" data-k="temp"><input type="checkbox" checked><span>Temperatura del núcleo</span><span class="track"><span class="fill"></span></span><b>15</b></label><label class="rule" data-k="stock"><input type="checkbox" checked><span>Hay stock disponible</span><span class="track"><span class="fill"></span></span><b>15</b></label></div>
+      <p class="small" style="margin-top:.8rem">Marcá qué reglas se cumplen. Tendencia: último precio frente al promedio de 30 días.</p>
+    </div>
+    <div aria-live="polite">
+      <div class="score"><span class="num" id="ixNum">75</span><span class="pill p-warn" id="ixVerdict">review</span></div>
+      <p class="small" id="ixWhy" style="color:var(--fg)"></p>
+      <div class="scalewrap"><div class="marker" id="ixMarker"></div>
+        <div class="scale"><div style="flex:50;background:var(--surface2);color:var(--muted)">wait</div><div style="flex:30;background:var(--warn-soft);color:var(--warn)">review</div><div style="flex:20;background:var(--accent);color:var(--accent-ink)">sell</div></div>
+        <div class="scale-labels"><span>0</span><span>50</span><span>80</span><span>100</span></div></div>
+      <ul class="clean tight" style="margin-top:1rem">
+        <li>Sin stock, el veredicto es siempre <code>wait</code>.</li>
+        <li><code>sell</code> exige que pasen el margen y la tendencia.</li>
+        <li>El resultado incluye cada regla aplicada, así que se puede auditar.</li>
+        <li><code>GET</code> consulta el último resultado; <code>POST</code> calcula y persiste con <code>clave_idempotencia</code>.</li>
+      </ul>
+    </div>
+  </div>
+</div>
+<aside class="notes">Es la pieza donde se ve el DSS: no es una caja negra. Interactivo: tildar y destildar reglas recalcula el puntaje y el veredicto en vivo. Probar: con todas las reglas se llega a 100 y sell; sacando la tendencia queda en 75 y review; sacando el stock el veredicto pasa a wait aunque el puntaje sea alto. Los pesos suman 100. El margen por hectárea sale de supuestos por cuenta y cultivo. Mercado consulta a Silos por API para obtener el resumen del silo. Repetir el POST con la misma clave devuelve el resultado ya guardado.</aside></section>
+
+<!-- 15 · Tecnologías y despliegue -->
+<section class="slide" aria-label="Tecnologías y despliegue"><div class="inner">
+  <p class="kicker">Tecnologías y despliegue</p>
+  <h2 class="wide">Sin procesos permanentes: los cron HTTP mueven los eventos</h2>
+  <div class="split">
+    <div>
+      <h3>Stack</h3>
+      <div class="chips" style="margin-bottom:1rem"><span class="chip">PHP / Laravel</span><span class="chip">MySQL / MariaDB</span><span class="chip">REST / JSON</span><span class="chip">OpenAPI (Scramble)</span><span class="chip">RabbitMQ (CloudAMQP)</span><span class="chip">Laravel Queue</span><span class="chip">Laravel Mail</span><span class="chip">SSE</span></div>
+      <div class="chips" style="margin-bottom:1rem"><span class="chip">React 18</span><span class="chip">Vite</span><span class="chip">React Router</span><span class="chip">Tailwind CSS</span><span class="chip">Leaflet</span></div>
+      <p class="small">Todo se despliega en cPanel, un subdominio por servicio. El hosting no ejecuta workers ni un scheduler continuo.</p>
+    </div>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Servicio</th><th>Tarea periódica</th></tr></thead>
+      <tbody>
+        <tr><td>Campo</td><td>Despachar la outbox (cada minuto) y marcar códigos vencidos (cada hora)</td></tr>
+        <tr><td>Silos</td><td>Despachar la outbox</td></tr>
+        <tr><td>Mercado</td><td>Despachar la outbox y actualizar precios</td></tr>
+        <tr><td>Alertas</td><td>Drenar la cola y leer RabbitMQ</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+  <p class="small" style="margin-top:1rem">Además de los cron, el despacho y el drenado se activan tras los pedidos que generan eventos. Sin tráfico ni cron, los eventos esperan en la outbox o en RabbitMQ.</p>
+</div>
+<aside class="notes">Es una adaptación al entorno: el teórico asume consumidores permanentes, pero cPanel no los permite. Por eso Alertas lee la cola de RabbitMQ por la API HTTP de gestión en pasadas acotadas y protegidas con candado. Los endpoints /interno/* de los cron se llaman directo al subdominio del servicio con el secreto, porque el Gateway los bloquea.</aside></section>
+
+<!-- 16 · Teórico vs proyecto -->
+<section class="slide" aria-label="Teórico frente al proyecto"><div class="inner">
+  <p class="kicker">Teórico frente al proyecto</p>
+  <h2 class="wide">Qué conceptos de la materia aplicamos y cuáles quedaron afuera</h2>
+  <div class="filters" id="mFilter"><span class="small">Filtrar por módulo:</span>
+    <button class="btn" type="button" data-m="all" aria-pressed="true">Todos</button>
+    <button class="btn" type="button" data-m="1" aria-pressed="false">M1</button><button class="btn" type="button" data-m="2" aria-pressed="false">M2</button><button class="btn" type="button" data-m="3" aria-pressed="false">M3</button>
+    <button class="btn" type="button" data-m="4" aria-pressed="false">M4</button><button class="btn" type="button" data-m="5" aria-pressed="false">M5</button><button class="btn" type="button" data-m="6" aria-pressed="false">M6</button></div>
+  <div class="matrix">
+    <div>
+      <h3>Aplicado <span class="pill p-ok">9</span></h3>
+      <ul>
+        <li data-m="1">Modelo 4+1 con escenarios<span class="mod">M1</span></li>
+        <li data-m="2">Distribuido, cliente-servidor y microservicios<span class="mod">M2</span></li>
+        <li data-m="3">Mensajería asíncrona con outbox<span class="mod">M3</span><span>RabbitMQ con respaldo HTTP</span></li>
+        <li data-m="3">At-least-once e idempotencia<span class="mod">M3</span></li>
+        <li data-m="6">Proxy, fachada y adaptador<span class="mod">M6</span></li>
+        <li data-m="5 6">Circuit breaker y health checks<span class="mod">M5 M6</span></li>
+        <li data-m="4">Contratos OpenAPI y eventos versionados<span class="mod">M4</span></li>
+        <li data-m="5">Tokens, HMAC y aislamiento por cuenta<span class="mod">M5</span></li>
+        <li data-m="3">Exclusión mutua con bloqueo de filas<span class="mod">M3</span></li>
+      </ul>
+    </div>
+    <div>
+      <h3>Parcial <span class="pill p-warn">3</span></h3>
+      <ul>
+        <li data-m="3">Orden de eventos<span class="mod">M3</span><span>por entidad y timestamp, sin Lamport</span></li>
+        <li data-m="4">Descubrimiento de servicios<span class="mod">M4</span><span>direcciones por variables de entorno</span></li>
+        <li data-m="6">Comando frente a evento<span class="mod">M6</span><span>comandos solo como jobs internos de Alertas, no entre servicios</span></li>
+      </ul>
+    </div>
+    <div>
+      <h3>No implementado <span class="pill p-bad">4</span></h3>
+      <ul>
+        <li data-m="2 5">Réplicas y alta disponibilidad<span class="mod">M2 M5</span></li>
+        <li data-m="6">Escalado horizontal y balanceo<span class="mod">M6</span><span>escalar depende del plan de cPanel</span></li>
+        <li data-m="5 6">Replicación y sharding de bases<span class="mod">M5 M6</span></li>
+        <li data-m="6">Test de carga, CI/CD y métricas<span class="mod">M6</span><span>sin mediciones ni pipeline documentado; observabilidad básica</span></li>
+      </ul>
+    </div>
+  </div>
+</div>
+<aside class="notes">Esta diapositiva responde de antemano a la pregunta típica del tribunal: qué parte del teórico usaron. Interactivo: los botones de módulo atenúan todo lo que no pertenece a ese módulo, así se puede responder "qué hicieron del módulo 3" señalando la pantalla. Lo aplicado cubre los módulos 1 a 5 y la mayoría de los patrones del 6. Lo que falta exige infraestructura que el hosting no ofrece: réplicas, balanceador, replicación de bases. Raft, etcd, P2P y paralelo no aplican a este tipo de sistema.</aside></section>
+
+<!-- 17 · Limitaciones -->
+<section class="slide" aria-label="Limitaciones y evolución"><div class="inner">
+  <p class="kicker">Limitaciones y próximos pasos</p>
+  <h2 class="wide">Lo que sabemos que falta y cómo lo cerraríamos</h2>
+  <div class="split">
+    <div>
+      <h3>Limitaciones conocidas</h3>
+      <ul class="clean tight">
+        <li>Un único secreto compartido entre servicios.</li>
+        <li>Revocar un token tarda hasta 60 s (personas) o 5 s (dispositivos) por la caché del Gateway.</li>
+        <li>Sin workers: la entrega depende del tráfico y de los cron.</li>
+        <li>Ventana de pérdida entre retirar de RabbitMQ y guardar el job.</li>
+        <li>Estado del Gateway y cachés locales al servidor.</li>
+        <li>El <code>X-Request-Id</code> no viaja por los eventos: la trazabilidad se corta en el transporte asíncrono.</li>
+        <li>Sin replicación ni alta disponibilidad completa.</li>
+        <li>Contratación simulada y sin sensores físicos.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Siguientes pasos, según el teórico</h3>
+      <ul class="clean tight">
+        <li>Varias instancias detrás de un balanceador, con estado compartido (por ejemplo Redis) en lugar de caché local.</li>
+        <li>Replicación de las bases de datos.</li>
+        <li>Test de carga con 1 instancia frente a 3, midiendo latencia p95, throughput y errores.</li>
+        <li>CI/CD y monitorización con métricas.</li>
+        <li>Un secreto por servicio y worker permanente para los eventos.</li>
+      </ul>
+    </div>
+  </div>
+</div>
+<aside class="notes">Cerrar con la actitud correcta: las limitaciones están documentadas en el README, no las descubrió el tribunal. Los próximos pasos salen del módulo 6: escalar solo ayuda si se escala la capa que limita al sistema, por eso primero se mide con un test de carga y se mira el percentil 95, no el promedio. Escalar horizontalmente la API sin escalar la base no mejoraría nada.</aside></section>
+
+<!-- 18 · Cierre -->
+<section class="slide" aria-label="Cierre"><div class="inner">
+  <p class="kicker">Cierre</p>
+  <h2>Preguntas</h2>
+  <div class="split">
+    <div>
+      <p class="lead">Agrónoma separa el dominio en servicios, comunica con REST y eventos, protege el contexto en el borde y declara dónde todavía no es tolerante a fallos.</p>
+      <div class="names"><span>Constanza Baigorria</span><span>Valentina Rosales Mercado</span></div>
+    </div>
+    <div class="grid" style="gap:.8rem">
+      <div class="card"><span class="tag">Aplicación</span><a class="url" href="https://agronoma.site" target="_blank" rel="noopener">agronoma.site</a></div>
+      <div class="card"><span class="tag">API Gateway</span><span class="url">api.agronoma.site/v1</span></div>
+      <div class="card"><span class="tag">Código y documentación</span><a class="url" href="https://github.com/ConstanzaBa/Agronoma-DSS" target="_blank" rel="noopener">github.com/ConstanzaBa/Agronoma-DSS</a><p class="small" style="margin-top:.4rem">Contratos OpenAPI, documentación por módulo e informe de amenazas.</p></div>
+    </div>
+  </div>
+</div>
+<aside class="notes">Tener la aplicación abierta por si piden una demostración: iniciar sesión, mostrar el tablero y una alerta. Si la demo falla por una dependencia externa, es el caso que el sistema está diseñado para tolerar: mostrar el último dato guardado y el resumen parcial.</aside></section>
+
+</main>
+
+<div class="overview" id="overview" hidden role="dialog" aria-label="Índice de diapositivas"><div class="ov-title">Índice</div><div class="ov-grid" id="ovGrid"></div></div>
+
+<div class="notes-panel" id="notesPanel" hidden><strong>Notas del orador</strong><div id="notesText"></div></div>
+
+<nav class="bar-ui" aria-label="Controles de la presentación">
+  <div class="progress" id="progress"></div>
+  <span class="brand">Agrónoma DSS <span>· Programación Distribuida y Componentes</span></span>
+  <button class="btn" id="prev" type="button" aria-label="Diapositiva anterior">←</button>
+  <span class="count" id="count" aria-live="polite">1 / 18</span>
+  <button class="btn" id="next" type="button" aria-label="Diapositiva siguiente">→</button>
+  <button class="btn" id="ovBtn" type="button" title="Índice de diapositivas (G)">Índice</button>
+  <button class="btn" id="notesBtn" type="button" aria-pressed="false" title="Mostrar u ocultar notas (N)">Notas</button>
+  <button class="btn" id="fsBtn" type="button" title="Pantalla completa (F)">Pantalla completa</button>
+</nav>
+
+<script>
+(function () {
+  function $(sel, root) { return (root || document).querySelector(sel); }
+  function $$(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+  var deck = $('#deck');
+  var slides = $$('.slide', deck);
+  var total = slides.length;
+  var countEl = $('#count'), progress = $('#progress'), panel = $('#notesPanel'), notesText = $('#notesText'), notesBtn = $('#notesBtn');
+  var overview = $('#overview'), ovGrid = $('#ovGrid'), ovBtn = $('#ovBtn');
+  var idx = 0, ticking = false;
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* ---- entrada escalonada: cada diapositiva repite su animación al activarse ---- */
+  slides.forEach(function (sl) {
+    var i = 0;
+    $$('.inner > *, .cover > *, .grid > *, .split > *, .steps > *, .matrix > *, tbody tr, ul.clean > li', sl).forEach(function (el) {
+      if (el.closest('svg')) return;
+      el.classList.add('rv');
+      el.style.setProperty('--i', Math.min(i, 14));
+      i++;
+    });
+  });
+  function setActive(i) { slides.forEach(function (s, k) { s.classList.toggle('active', k === i); }); }
+
+  /* ---- navegación ---- */
+  function clamp(i) { return Math.max(0, Math.min(total - 1, i)); }
+  function go(i, instant) {
+    i = clamp(i);
+    setActive(i);
+    deck.scrollTo({ left: i * deck.clientWidth, behavior: (instant || reduce) ? 'auto' : 'smooth' });
+  }
+  function render() {
+    countEl.textContent = (idx + 1) + ' / ' + total;
+    progress.style.width = ((idx + 1) / total * 100) + '%';
+    var n = slides[idx].querySelector('.notes');
+    notesText.textContent = n ? n.textContent.trim() : '';
+    setActive(idx);
+    try { history.replaceState(null, '', '#diapositiva-' + (idx + 1)); } catch (e) {}
+  }
+  function onScroll() {
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(function () {
+      ticking = false;
+      var i = clamp(Math.round(deck.scrollLeft / deck.clientWidth));
+      if (i !== idx) { idx = i; render(); }
+    });
+  }
+  function fromHash() {
+    var m = /^#diapositiva-(\d+)$/.exec(location.hash || '');
+    return m ? clamp(parseInt(m[1], 10) - 1) : null;
+  }
+  deck.addEventListener('scroll', onScroll, { passive: true });
+  window.addEventListener('resize', function () { deck.scrollTo({ left: idx * deck.clientWidth, behavior: 'auto' }); });
+  window.addEventListener('hashchange', function () { var h = fromHash(); if (h !== null && h !== idx) go(h); });
+  $('#prev').addEventListener('click', function () { go(idx - 1); });
+  $('#next').addEventListener('click', function () { go(idx + 1); });
+  function toggleNotes() {
+    var show = panel.hidden;
+    panel.hidden = !show;
+    notesBtn.setAttribute('aria-pressed', show ? 'true' : 'false');
+  }
+  notesBtn.addEventListener('click', toggleNotes);
+  function toggleFs() {
+    try {
+      if (document.fullscreenElement) { document.exitFullscreen(); }
+      else if (document.documentElement.requestFullscreen) {
+        var p = document.documentElement.requestFullscreen();
+        if (p && p.catch) p.catch(function () {});
+      }
+    } catch (e) {}
+  }
+  $('#fsBtn').addEventListener('click', toggleFs);
+
+  /* ---- índice de diapositivas ---- */
+  slides.forEach(function (s, i) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'ov-item';
+    var n = document.createElement('span'); n.className = 'ovn'; n.textContent = String(i + 1);
+    var t = document.createElement('span'); t.textContent = s.getAttribute('aria-label') || ('Diapositiva ' + (i + 1));
+    b.appendChild(n); b.appendChild(t);
+    b.addEventListener('click', function () { closeOv(); go(i); });
+    ovGrid.appendChild(b);
+  });
+  function openOv() {
+    $$('.ov-item', ovGrid).forEach(function (b, i) { b.classList.toggle('cur', i === idx); });
+    overview.hidden = false;
+    ovGrid.children[idx].focus();
+  }
+  function closeOv() { overview.hidden = true; ovBtn.focus(); }
+  ovBtn.addEventListener('click', function () { if (overview.hidden) openOv(); else closeOv(); });
+
+  document.addEventListener('keydown', function (e) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    var k = e.key, tag = e.target && e.target.tagName;
+    if (!overview.hidden) { if (k === 'Escape' || k === 'g' || k === 'G') { e.preventDefault(); closeOv(); } return; }
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    var onBtn = tag === 'BUTTON' || (e.target.getAttribute && e.target.getAttribute('role') === 'button');
+    if (k === 'ArrowRight' || k === 'PageDown' || (k === ' ' && !e.shiftKey && !onBtn)) { e.preventDefault(); go(idx + 1); }
+    else if (k === 'ArrowLeft' || k === 'PageUp' || (k === ' ' && e.shiftKey && !onBtn)) { e.preventDefault(); go(idx - 1); }
+    else if (k === 'Home') { e.preventDefault(); go(0); }
+    else if (k === 'End') { e.preventDefault(); go(total - 1); }
+    else if (k === 'n' || k === 'N') { toggleNotes(); }
+    else if (k === 'f' || k === 'F') { toggleFs(); }
+    else if (k === 'g' || k === 'G') { openOv(); }
+  });
+
+  /* ---- utilidades de los simuladores ---- */
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, reduce ? 0 : ms); }); }
+  function addLog(box, msg, cls) {
+    var d = document.createElement('div');
+    d.className = 'll ' + (cls || '');
+    d.textContent = msg;
+    box.appendChild(d);
+    while (box.children.length > 12) box.removeChild(box.firstChild);
+    box.scrollTop = box.scrollHeight;
+  }
+  function pressKey(el, fn) {
+    el.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(); } });
+  }
+
+  /* ---- 1 · lotes con humedad editable ---- */
+  var lots = $$('#lots .lot'), selLot = lots[1];
+  var moist = $('#moist'), moistVal = $('#moistVal'), lotName = $('#lotName'), lotOut = $('#lotOut');
+  function lotCls(v) { return v < 15 ? 'bad' : (v < 25 ? 'warn' : 'ok'); }
+  function lotRender() {
+    var crit = 0, warn = 0;
+    lots.forEach(function (l) {
+      var v = +l.dataset.v;
+      l.classList.remove('ok', 'warn', 'bad');
+      l.classList.add(lotCls(v));
+      l.querySelector('b').textContent = v + ' %';
+      if (v < 15) crit++; else if (v < 25) warn++;
+    });
+    var v = +selLot.dataset.v;
+    moistVal.textContent = v + ' %';
+    lotName.textContent = selLot.querySelector('span').textContent;
+    var msg = v < 15 ? 'Regla moisture: menos de 15 %, alerta crítica.' : (v < 25 ? 'Regla moisture: menos de 25 %, advertencia.' : 'Sin alerta: la humedad está en rango.');
+    lotOut.textContent = '';
+    var a = document.createElement('div'); a.textContent = msg;
+    var b = document.createElement('div'); b.className = 'small';
+    b.textContent = 'Lotes en alerta: ' + crit + ' críticos y ' + warn + ' con advertencia.';
+    lotOut.appendChild(a); lotOut.appendChild(b);
+  }
+  lots.forEach(function (l) {
+    l.addEventListener('click', function () {
+      selLot = l;
+      lots.forEach(function (x) { x.setAttribute('aria-pressed', x === l ? 'true' : 'false'); });
+      moist.value = l.dataset.v;
+      lotRender();
+    });
+  });
+  moist.addEventListener('input', function () { selLot.dataset.v = moist.value; lotRender(); });
+  lotRender();
+
+  /* ---- 4 · diagrama de arquitectura ---- */
+  var SVC = {
+    gateway: { t: 'API Gateway', d: 'Única puerta pública del backend. Valida tokens, arma las cabeceras internas, aplica CORS, rate limiting, timeouts y circuit breaker. No tiene base de datos ni reglas de negocio.', dep: 'Depende de Auth para validar tokens y de Campo para resolver el contexto de cuenta y estancia.' },
+    auth: { t: 'Auth', d: 'Identidad de personas y dispositivos: usuarios, login, tokens propios, contratación, primer ingreso y recuperación de contraseña.', dep: 'Llama a Campo para crear la cuenta y registrar empleados. El Gateway le consulta cada token.' },
+    campo: { t: 'Campo', d: 'Dueño de la cuenta y los planes. Estancias, lotes, empleados, sensores, lecturas, lluvia y clima. Es la autoridad de contexto de todo el sistema.', dep: 'Publica lectura_recibida. Pide a Auth los tokens de dispositivo. Lo consultan el Gateway, Auth, Silos y Mercado.' },
+    silos: { t: 'Silos', d: 'Silos y silobolsas, mediciones de temperatura y humedad, movimientos y stock derivado. Los movimientos usan transacción y bloqueo de fila.', dep: 'Consulta a Campo para validar estancia y cultivo. Publica silo_temperatura. Mercado le pide el resumen del silo.' },
+    mercado: { t: 'Mercado', d: 'Cotizaciones, divisas e insumos, margen por hectárea e índice de oportunidad de venta. Recibe un webhook firmado de cotizaciones.', dep: 'Consulta a Silos y a Campo. Publica cotizacion_actualizada e indice_venta_calculado.' },
+    alertas: { t: 'Alertas', d: 'Única consumidora de eventos. Evalúa reglas, genera y gestiona alertas, objetivos de precio, feed SSE y correo opcional.', dep: 'Pregunta a Auth el destinatario del correo. No publica eventos.' }
+  };
+  var svcTitle = $('#svcTitle'), svcText = $('#svcText'), svcDep = $('#svcDep');
+  function svcDefault() {
+    svcTitle.textContent = 'Hacé clic en un servicio';
+    svcText.textContent = 'Sin JOIN entre bases: las relaciones son referencias lógicas como cuenta_id, establecimiento_id y usuario_id. Los eventos fluyen en un solo sentido, de Campo, Silos y Mercado hacia Alertas.';
+    svcDep.textContent = 'El Gateway guarda solo estado efímero: caché de tokens, circuit breakers y contadores de rate limit.';
+  }
+  function svcSelect(g) {
+    $$('.svc').forEach(function (x) { x.classList.toggle('sel', x === g); });
+    var d = SVC[g.dataset.svc];
+    svcTitle.textContent = d.t; svcText.textContent = d.d; svcDep.textContent = d.dep;
+  }
+  $$('.svc').forEach(function (g) {
+    g.addEventListener('click', function () { svcSelect(g); });
+    pressKey(g, function () { svcSelect(g); });
+  });
+  svcDefault();
+  var dot = $('#evDot'), anim = $('#evAnim'), alertasG = $('.svc[data-svc="alertas"]'), flying = false;
+  $$('[data-prod]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      if (flying) return;
+      flying = true;
+      var from = b.textContent;
+      anim.setAttribute('path', 'M' + b.dataset.prod + ' 242V274H795V244');
+      dot.style.display = 'inline';
+      try { anim.beginElement(); } catch (e) {}
+      svcTitle.textContent = 'Evento de ' + from;
+      svcText.textContent = from + ' guarda el evento en su outbox dentro de la misma transacción, lo publica en RabbitMQ (o por HTTP) y Alertas lo consume.';
+      svcDep.textContent = 'Los productores no conocen las reglas de Alertas.';
+      setTimeout(function () {
+        dot.style.display = 'none';
+        alertasG.classList.add('sel');
+        setTimeout(function () { alertasG.classList.remove('sel'); flying = false; }, 900);
+      }, 2300);
+    });
+  });
+
+  /* ---- 7 · resumen del Gateway ---- */
+  function resumen() {
+    var s = $('#fSilos').checked, a = $('#fAlertas').checked, c = $('#fCampo').checked, out;
+    if (c) {
+      out = 'HTTP 503\n{\n  "codigo": "servicio_no_disponible"\n}';
+    } else {
+      var om = [];
+      if (s) om.push('"silos"');
+      if (a) om.push('"alertas"');
+      out = 'HTTP 200\n{\n  "parcial": ' + (om.length ? 'true' : 'false') + ',\n  "omisiones": [' + om.join(', ') + '],\n  "lotes": { ... },\n  "silos": ' + (s ? 'null' : '{ ... }') + ',\n  "alertas": ' + (a ? 'null' : '{ ... }') + '\n}';
+    }
+    $('#resumenOut').textContent = out;
+  }
+  ['#fSilos', '#fAlertas', '#fCampo'].forEach(function (q) { $(q).addEventListener('change', resumen); });
+  resumen();
+
+  /* ---- 9 · simulador de outbox ---- */
+  var obRmq = $('#obRmq'), obHttp = $('#obHttp'), obLog = $('#obLog'), obStatus = $('#obStatus');
+  var obSteps = $$('[data-step]'), obCur = null, obN = 0, obBusy = false;
+  function stepOn(k) { obSteps.forEach(function (s) { s.classList.toggle('on', +s.dataset.step === k); }); }
+  function obSet() {
+    if (!obCur) { obStatus.className = 'pill p-mute'; obStatus.textContent = 'sin eventos'; return; }
+    obStatus.className = 'pill ' + (obCur.status === 'enviado' ? 'p-ok' : (obCur.status === 'fallido' ? 'p-bad' : 'p-warn'));
+    obStatus.textContent = obCur.id + ' · ' + obCur.status + ' · intentos ' + obCur.attempts + '/8';
+  }
+  async function dispatch(ev, retry) {
+    obBusy = true;
+    try {
+      if (!retry) {
+        stepOn(1); addLog(obLog, 'Transacción: cambia el estado e inserta ' + ev.id + ' en eventos_salida (pendiente).');
+        obSet(); await sleep(700);
+        stepOn(2); addLog(obLog, 'COMMIT: el estado y el evento quedan guardados juntos.'); await sleep(700);
+      } else {
+        addLog(obLog, 'El cron o el siguiente pedido vuelve a despachar ' + ev.id + ' (mismo event_id).');
+      }
+      stepOn(3); ev.attempts++;
+      var via = null;
+      if (!obRmq.checked) { via = 'RabbitMQ'; addLog(obLog, 'Publicado en RabbitMQ: el broker confirma que lo enrutó.'); }
+      else {
+        addLog(obLog, 'RabbitMQ falla: se envía por HTTP a /interno/eventos.', 'warn');
+        if (!obHttp.checked) { via = 'HTTP'; addLog(obLog, 'Alertas responde por HTTP.'); }
+      }
+      obSet(); await sleep(700);
+      if (!via) {
+        stepOn(4);
+        if (ev.attempts >= 8) {
+          ev.status = 'fallido';
+          addLog(obLog, 'Se agotaron los 8 intentos: pasa a fallido y se recupera a mano con reencolar_fallidos.', 'bad');
+        } else {
+          addLog(obLog, 'Ambos canales fallan: sigue pendiente. Intento ' + ev.attempts + ' de 8, el próximo con más espera (backoff).', 'warn');
+        }
+        obSet(); return;
+      }
+      ev.status = 'enviado'; ev.delivered = true; obSet();
+      stepOn(5);
+      addLog(obLog, 'Alertas (por ' + via + '): ' + ev.id + ' es nuevo. Se registra, se evalúa la regla y se crea la alerta.', 'ok');
+    } finally { obBusy = false; }
+  }
+  $('#obSend').addEventListener('click', function () {
+    if (obBusy) return;
+    obN++;
+    obCur = { id: 'evt-' + String(obN).padStart(3, '0'), status: 'pendiente', attempts: 0, delivered: false };
+    dispatch(obCur, false);
+  });
+  $('#obAgain').addEventListener('click', async function () {
+    if (obBusy) return;
+    if (!obCur) { addLog(obLog, 'Primero creá un evento.', 'warn'); return; }
+    if (obCur.status === 'enviado') {
+      obBusy = true;
+      try {
+        stepOn(3); addLog(obLog, obCur.id + ' se envía otra vez (reintento del productor o duplicado).', 'warn'); await sleep(700);
+        stepOn(5); addLog(obLog, 'Alertas: ' + obCur.id + ' ya fue procesado. Lo descarta sin error y no crea otra alerta.', 'ok');
+      } finally { obBusy = false; }
+    } else if (obCur.status === 'fallido') {
+      obCur.status = 'pendiente'; obCur.attempts = 0; obSet();
+      addLog(obLog, 'reencolar_fallidos: ' + obCur.id + ' vuelve a pendiente.', 'warn');
+    } else {
+      dispatch(obCur, true);
+    }
+  });
+  $('#obReset').addEventListener('click', function () {
+    if (obBusy) return;
+    obCur = null; obN = 0; obLog.textContent = ''; stepOn(0); obSet();
+    obRmq.checked = false; obHttp.checked = false;
+  });
+  obSet();
+  addLog(obLog, 'Creá un evento y probá apagar RabbitMQ o el canal HTTP.');
+
+  /* ---- 11 · suplantación ---- */
+  var secSteps = $$('[data-sd]'), secOut = $('#secOut'), secBusy = false;
+  function secSel(i, msg) {
+    secSteps.forEach(function (s, k) { s.classList.toggle('on', k === i); });
+    secOut.textContent = msg || secSteps[i].dataset.sd;
+  }
+  secSteps.forEach(function (s, i) {
+    s.addEventListener('click', function () { if (!secBusy) secSel(i); });
+    pressKey(s, function () { if (!secBusy) secSel(i); });
+  });
+  $('#secSim').addEventListener('click', async function () {
+    if (secBusy) return;
+    secBusy = true;
+    var msgs = [
+      'Un cliente envía su token y agrega una cabecera con la cuenta de otra persona.',
+      'El Gateway descarta esa cabecera y construye las suyas a partir del token validado por Auth.',
+      'Campo no mira cabeceras de cuenta: resuelve la cuenta real del usuario desde su base.',
+      'El servicio recibe el pedido con el secreto interno y filtra todo por la cuenta real.',
+      'El cliente pide un recurso de la otra cuenta y recibe 404: para el sistema, no existe.'
+    ];
+    for (var i = 0; i < msgs.length; i++) { secSel(i, msgs[i]); await sleep(1500); }
+    secBusy = false;
+  });
+
+  /* ---- 12 · circuit breaker ---- */
+  var cb = { state: 'closed', fails: 0, left: 0, timer: null };
+  var cbCards = $$('[data-cb]'), pips = $$('.pip'), cbLog = $('#cbLog'), cbTimer = $('#cbTimer');
+  function cbRender() {
+    cbCards.forEach(function (c) { c.classList.toggle('on', c.dataset.cb === cb.state); });
+    pips.forEach(function (p, i) { p.classList.toggle('f', i < cb.fails); });
+    cbTimer.textContent = cb.state === 'open' ? 'prueba en ' + cb.left + ' s' : '';
+  }
+  function cbOpen() {
+    cb.state = 'open'; cb.left = 30;
+    clearInterval(cb.timer);
+    cb.timer = setInterval(function () {
+      cb.left--;
+      if (cb.left <= 0) {
+        clearInterval(cb.timer);
+        cb.state = 'half';
+        addLog(cbLog, 'Pasaron 30 s: semiabierto. Se deja pasar una llamada de prueba.', 'warn');
+      }
+      cbRender();
+    }, 1000);
+    cbRender();
+  }
+  $('#cbOk').addEventListener('click', function () {
+    if (cb.state === 'closed') { cb.fails = 0; addLog(cbLog, 'Llamada exitosa: se reinicia la cuenta de fallos seguidos.', 'ok'); }
+    else if (cb.state === 'open') { addLog(cbLog, 'Rechazada al instante con 503 servicio_no_disponible: no llega al servicio.', 'bad'); }
+    else { cb.state = 'closed'; cb.fails = 0; addLog(cbLog, 'La prueba funciona: el circuito se cierra.', 'ok'); }
+    cbRender();
+  });
+  $('#cbFail').addEventListener('click', function () {
+    if (cb.state === 'closed') {
+      cb.fails++;
+      addLog(cbLog, 'Llamada fallida (timeout o 5xx sin código): ' + cb.fails + ' de 5.', 'warn');
+      if (cb.fails >= 5) { addLog(cbLog, 'Umbral alcanzado: el circuito se abre por 30 s.', 'bad'); cbOpen(); }
+    } else if (cb.state === 'open') {
+      addLog(cbLog, 'Rechazada al instante con 503 servicio_no_disponible: no llega al servicio.', 'bad');
+    } else {
+      cb.fails = 5; addLog(cbLog, 'La prueba falla: el circuito vuelve a abrirse.', 'bad'); cbOpen();
+    }
+    cbRender();
+  });
+  $('#cbSkip').addEventListener('click', function () {
+    if (cb.state !== 'open') { addLog(cbLog, 'Solo tiene efecto con el circuito abierto.', 'warn'); return; }
+    clearInterval(cb.timer); cb.state = 'half'; cb.left = 0;
+    addLog(cbLog, 'Pasaron 30 s: semiabierto. Se deja pasar una llamada de prueba.', 'warn');
+    cbRender();
+  });
+  $('#cbReset').addEventListener('click', function () {
+    clearInterval(cb.timer); cb.state = 'closed'; cb.fails = 0; cb.left = 0; cbLog.textContent = '';
+    addLog(cbLog, 'Probá marcar cinco llamadas fallidas seguidas.');
+    cbRender();
+  });
+  addLog(cbLog, 'Probá marcar cinco llamadas fallidas seguidas.');
+  cbRender();
+
+  /* ---- 14 · índice de oportunidad de venta ---- */
+  var ixRows = $$('#rules .rule');
+  function ixRender() {
+    var score = 0, on = {};
+    ixRows.forEach(function (r) {
+      var cbx = r.querySelector('input'), w = parseInt(r.querySelector('b').textContent, 10);
+      on[r.dataset.k] = cbx.checked;
+      if (cbx.checked) score += w;
+      r.querySelector('.fill').style.width = cbx.checked ? '100%' : '0';
+    });
+    var v, cls, why;
+    if (!on.stock) { v = 'wait'; cls = 'p-mute'; why = 'Sin stock: el veredicto es wait sin importar el puntaje.'; }
+    else if (score >= 80 && on.margen && on.tend) { v = 'sell'; cls = 'p-ok'; why = 'Puntaje de 80 o más, y pasan el margen y la tendencia.'; }
+    else if (score >= 50) { v = 'review'; cls = 'p-warn'; why = (!on.margen || !on.tend) ? 'Para llegar a sell deben pasar el margen y la tendencia.' : 'Puntaje entre 50 y 79.'; }
+    else { v = 'wait'; cls = 'p-mute'; why = 'Puntaje menor a 50.'; }
+    $('#ixNum').textContent = String(score);
+    var vd = $('#ixVerdict'); vd.className = 'pill ' + cls; vd.textContent = v;
+    $('#ixWhy').textContent = why;
+    $('#ixMarker').style.left = score + '%';
+  }
+  ixRows.forEach(function (r) { r.querySelector('input').addEventListener('change', ixRender); });
+  ixRender();
+
+  /* ---- 16 · filtro por módulo ---- */
+  var mBtns = $$('#mFilter [data-m]'), mItems = $$('.matrix li');
+  mBtns.forEach(function (b) {
+    b.addEventListener('click', function () {
+      var m = b.dataset.m;
+      mBtns.forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+      mItems.forEach(function (li) {
+        var has = m === 'all' || (' ' + li.dataset.m + ' ').indexOf(' ' + m + ' ') !== -1;
+        li.classList.toggle('dim', !has);
+      });
+    });
+  });
+
+  /* ---- inicio ---- */
+  var start = fromHash();
+  if (start !== null) { idx = start; go(start, true); }
+  render();
+})();
+</script>
+</body>
+</html>
