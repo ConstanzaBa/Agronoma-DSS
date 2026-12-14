@@ -91,7 +91,7 @@ export default function Analitica({ t, ds }) {
         {SECCIONES.map(([id, n]) => <button key={id} type="button" onClick={() => irA(id)} className="rounded-full border border-canopy-200 px-3 py-1 text-xs font-medium hover:border-sky-400 dark:border-white/10">{n}</button>)}
       </nav>
 
-      <Seccion id="campo" titulo="Campo · humedad del suelo" sub="Humedad mínima de cada lote por franja del intervalo esperado, con los umbrales crítico y de advertencia.">
+      <Seccion id="campo" titulo="Campo · humedad del suelo" sub="Humedad mínima de cada lote por franja del intervalo esperado, con los umbrales crítico y de advertencia. Vista analítica de los últimos 15 días, independiente del horizonte de cada KPI.">
         <div className="grid gap-4 xl:grid-cols-2">
           <Card className="p-4">
             <GraficoMulti titulo="Humedad de suelo por lote" unidad="%" dominio={dominio}
@@ -102,7 +102,7 @@ export default function Analitica({ t, ds }) {
         </div>
       </Seccion>
 
-      <Seccion id="almacenamiento" titulo="Almacenamiento · silos" sub="Mediciones del período frente al límite de cada silo.">
+      <Seccion id="almacenamiento" titulo="Almacenamiento · silos" sub="Mediciones de los últimos 15 días frente al límite de cada silo (vista analítica, independiente del horizonte de cada KPI).">
         <div className="grid gap-4 xl:grid-cols-2">
           <Card className="p-4">
             <GraficoMulti titulo="Temperatura de silos" unidad="°C" dominio={dominio} nota={notaSilos}
@@ -115,7 +115,7 @@ export default function Analitica({ t, ds }) {
         </div>
       </Seccion>
 
-      <Seccion id="alertas" titulo="Alertas del período">
+      <Seccion id="alertas" titulo="Alertas de los últimos 15 días" sub="Vista analítica, independiente del horizonte de cada KPI.">
         <div className="grid gap-4 xl:grid-cols-2">
           <Card className="p-4">
             <p className="mb-3 text-sm font-semibold">Por tipo y severidad</p>
@@ -123,7 +123,7 @@ export default function Analitica({ t, ds }) {
           </Card>
           <Card className="p-4">
             <p className="mb-1 text-sm font-semibold">Primera frente a segunda mitad</p>
-            <p className="mb-2 text-xs text-canopy-600 dark:text-canopy-300">Promedio diario de los primeros 7 días contra los 8 más recientes. No aplica a series acumuladas.</p>
+            <p className="mb-2 text-xs text-canopy-600 dark:text-canopy-300">Promedio de la primera mitad de la serie de cada KPI contra el de la segunda. No aplica a series acumuladas.</p>
             <Tabla
               filas={GRAFICOS.map((id) => ({ ...t.kpis[id], clave: id }))}
               columnas={[
@@ -152,7 +152,7 @@ export default function Analitica({ t, ds }) {
         )}
       </Seccion>
 
-      <Seccion id="kpi" titulo="Tendencias de KPI" sub="Evolución diaria de los 15 días con la meta propuesta punteada.">
+      <Seccion id="kpi" titulo="Tendencias de KPI" sub="Evolución diaria con el horizonte propio de cada KPI (7, 15 o 30 días) y la meta propuesta punteada.">
         <div className="grid gap-4 xl:grid-cols-2">
           {GRAFICOS.map((id) => {
             const k = t.kpis[id];

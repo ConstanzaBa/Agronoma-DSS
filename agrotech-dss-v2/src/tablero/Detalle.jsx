@@ -41,6 +41,7 @@ function DetalleKpi({ t, ds, id, abrir }) {
     <div className="space-y-4">
       <Card className="p-4">
         <div className="flex flex-wrap items-center gap-3"><p className="text-3xl font-bold">{valorKpi(k)}</p><Estado estado={k.estado} /><span className="text-sm">{metaTexto(k)}{k.meta && ` · ${brechaTexto(k)}`}</span></div>
+        {k.horizonte && <p className="mt-1 text-xs font-semibold uppercase tracking-wider text-canopy-600 dark:text-canopy-300">Horizonte: {k.horizonte}</p>}
         {k.nota && <p className="mt-1 text-sm font-medium">{k.nota}</p>}
         <p className="mt-2 text-sm">{k.descripcion}</p>
         <p className="text-sm"><strong>Cálculo:</strong> {k.formula}</p>
@@ -76,8 +77,8 @@ function DetalleKpi({ t, ds, id, abrir }) {
           </>
         )}
         {grupo === "3" && (
-          <Tabla filas={ds.alertas.filter((a) => a.severidad === "critical" && a.activadaEn >= t.dias[0].inicio).sort((a, b) => b.activadaEn - a.activadaEn)}
-            vacio="Sin alertas críticas en el período."
+          <Tabla filas={ds.alertas.filter((a) => a.severidad === "critical" && a.activadaEn >= t.historial[0].inicio).sort((a, b) => b.activadaEn - a.activadaEn)}
+            vacio="Sin alertas críticas en los últimos 30 días."
             onFila={(a) => abrir(a.siloId ? { tipo: "silo", id: a.siloId } : { tipo: "lote", id: a.loteId })}
             columnas={[
               { titulo: "Alerta", ver: (a) => a.titulo }, { titulo: "Estado", ver: (a) => EST[a.estado] },
@@ -118,7 +119,7 @@ function DetalleLote({ t, ds, id }) {
   // Una muestra por franja: el sensor más seco del lote.
   const paso = t.parametros.intervaloEsperadoH * 3_600_000;
   const franjas = [];
-  const lect = ds.lecturas.filter((l) => l.loteId === id && l.medidoEn >= origen && l.medidoEn <= t.ahora && (ds.origen === "simulado" || t.incluirSimulados || !l.simulada));
+  const lect = ds.lecturas.filter((l) => l.loteId === id && l.medidoEn >= origen && l.medidoEn <= t.ahora);
   for (let ini = origen; ini < t.ahora; ini += paso) {
     const v = lect.filter((l) => l.medidoEn >= ini && l.medidoEn < ini + paso).map((l) => l.humedad);
     franjas.push({ etiqueta: `${diaCorto(claveDia(ini))} ${String(new Date(ini).getHours()).padStart(2, "0")} h`, valor: v.length ? Math.min(...v) : null });
@@ -132,9 +133,9 @@ function DetalleLote({ t, ds, id }) {
         <p>{numero(lote.horasCriticas, 1)} h bajo 15 % · {numero(lote.horasAdvertencia, 1)} h bajo 25 % · {lote.jornadasIncumplidas} jornada(s) incumplida(s)</p>
       </Card>
       <Card className="p-4">
-        <Grafico titulo="Humedad de suelo" unidad="%" puntos={franjas} referencias={[{ valor: t.parametros.humedadCritica, texto: "Crítico 15 %" }, { valor: t.parametros.humedadAdvertencia, texto: "Advertencia 25 %" }]} />
+        <Grafico titulo="Humedad de suelo (últimos 15 días)" unidad="%" puntos={franjas} referencias={[{ valor: t.parametros.humedadCritica, texto: "Crítico 15 %" }, { valor: t.parametros.humedadAdvertencia, texto: "Advertencia 25 %" }]} />
         <div className="h-4" />
-        <Grafico titulo="Lluvia registrada (carga manual: 0 = sin registro)" unidad="mm" barras puntos={lluvia} dec={0} />
+        <Grafico titulo="Lluvia registrada, últimos 15 días (carga manual: 0 = sin registro)" unidad="mm" barras puntos={lluvia} dec={0} />
       </Card>
       <Card className="p-4">
         <Titulo>Sensores</Titulo>
@@ -165,10 +166,10 @@ function DetalleSilo({ t, ds, id }) {
         <p>Última medición: {s.medicion ? `${fechaHora(s.medicion.medidoEn)} · ${numero(s.medicion.temp, 1)} °C · ${numero(s.medicion.hum, 1)} % de humedad` : "nunca medido"}</p>
       </Card>
       <Card className="grid gap-4 p-4 lg:grid-cols-2">
-        <Grafico titulo="Temperatura del núcleo" unidad="°C" puntos={puntos("temp")} referencias={[{ valor: s.limiteTemp, texto: "Límite" }, { valor: s.limiteTemp + t.parametros.margenTempCriticaC, texto: "Crítico" }]} />
-        <Grafico titulo="Humedad del grano" unidad="%" puntos={puntos("hum")} referencias={[{ valor: s.humedadMax, texto: `Límite ${claveCultivo(s.cultivo)}` }]} />
-        <Grafico titulo="Stock" unidad="t" dec={0} puntos={t.dias.map((d) => ({ etiqueta: diaCorto(d.clave), valor: stockEn(s, d.fin) }))} />
-        <Grafico titulo="Cotización" unidad="USD/t" puntos={precios} />
+        <Grafico titulo="Temperatura del núcleo (últimos 15 días)" unidad="°C" puntos={puntos("temp")} referencias={[{ valor: s.limiteTemp, texto: "Límite" }, { valor: s.limiteTemp + t.parametros.margenTempCriticaC, texto: "Crítico" }]} />
+        <Grafico titulo="Humedad del grano (últimos 15 días)" unidad="%" puntos={puntos("hum")} referencias={[{ valor: s.humedadMax, texto: `Límite ${claveCultivo(s.cultivo)}` }]} />
+        <Grafico titulo="Stock (últimos 15 días)" unidad="t" dec={0} puntos={t.dias.map((d) => ({ etiqueta: diaCorto(d.clave), valor: stockEn(s, d.fin) }))} />
+        <Grafico titulo="Cotización (últimos 15 días)" unidad="USD/t" puntos={precios} />
       </Card>
       <div className="grid gap-4 lg:grid-cols-2">
         <Card className="p-4">

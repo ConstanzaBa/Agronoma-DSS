@@ -70,7 +70,7 @@ export default function Calidad({ t, ds, abrir }) {
       )}
 
       <Card className="p-4">
-        <Grafico titulo="Latencia de llegada · percentil 95 diario" unidad="min"
+        <Grafico titulo="Latencia de llegada · percentil 95 diario (últimos 7 días)" unidad="min"
           extra={<span className="text-xs text-canopy-600 dark:text-canopy-300">{l.valor === null ? "Sin hora de recepción" : `Mediana ${numero(l.mediana, 1)} min · máx. ${numero(l.maximo, 1)} min`}</span>}
           puntos={l.serie.map((p) => ({ etiqueta: diaCorto(p.dia), valor: p.valor }))} />
       </Card>

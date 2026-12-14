@@ -188,11 +188,6 @@ export async function cargarDatosReales({
     }),
   );
   lotes.sort((a, b) => a.nombre.localeCompare(b.nombre));
-  if (lecturas.some((x) => x.simulada)) {
-    avisos.push(
-      "Hay lecturas marcadas como simuladas: se excluyen del tablero. El servidor no indica qué alertas nacieron de ellas, por lo que no se pueden separar.",
-    );
-  }
 
   const alertas = (
     await intentar("Alertas", "alertas", () => todas("/alertas/alertas"), [])

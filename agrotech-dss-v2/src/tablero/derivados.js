@@ -2,7 +2,7 @@
 import { DIA, claveDia } from "./kpis.js";
 
 const lecturaOk = (ds, t) => (l) =>
-  (ds.origen === "simulado" || t.incluirSimulados || !l.simulada) && Number.isFinite(l.humedad) && l.humedad >= 0 && l.humedad <= 100;
+  Number.isFinite(l.humedad) && l.humedad >= 0 && l.humedad <= 100;
 
 /** Humedad mínima del lote por franja del intervalo esperado (misma regla que el detalle del lote). */
 export function humedadFranjas(ds, t, loteId) {

@@ -3,7 +3,8 @@
 // no son valores históricos demostrados ni compromisos aprobados.
 
 export const PARAMETROS = {
-  periodoDias: 15,
+  periodoDias: 15, // solo período de los gráficos de análisis; NO define ningún KPI (cada KPI usa su horizonte: ver HORIZONTES)
+  historialDias: 30, // historial cargado y calculado: cubre la ventana más larga (30 días)
   intervaloEsperadoH: 3, // cada cuánto debe transmitir un sensor
   toleranciaMin: 30, // margen antes de declarar un sensor sin actividad
   humedadCritica: 15, // % humedad de suelo (mismo umbral que Campo)
@@ -18,6 +19,27 @@ export const PARAMETROS = {
   vigenciaMedicionH: 72,
   vigenciaCotizacionDias: 3,
   vigenciaIndiceDias: 7,
+};
+
+// Horizonte temporal propio de cada KPI. ventana: días de la ventana móvil (0 = estado actual); serie: puntos diarios del historial que se grafican.
+export const HORIZONTES = {
+  "1.1": { ventana: 7, serie: 15 },
+  "1.2": { ventana: 0, serie: 15 },
+  "1.3": { ventana: 1, serie: 7 },
+  "2.1": { ventana: 15, serie: 15 },
+  "2.2": { ventana: 15, serie: 15 },
+  "2.3": { ventana: 15, serie: 0 },
+  "3.1": { ventana: 30, serie: 30 },
+  "3.2": { ventana: 30, serie: 30 },
+  "3.3": { ventana: 0, serie: 15 },
+  "4.1": { ventana: 0, serie: 7 },
+  "4.2": { ventana: 0, serie: 15 },
+  "4.3": { ventana: 0, serie: 15 },
+  "4.4": { ventana: 30, serie: 30 },
+  "5.1": { ventana: 0, serie: 7 },
+  "5.2": { ventana: 0, serie: 7 },
+  "5.3": { ventana: 0, serie: 0 },
+  "5.4": { ventana: 0, serie: 0 },
 };
 
 export const ESTADOS = {
@@ -36,7 +58,7 @@ export const OBJETIVOS = [
     perspectiva: "Calidad del dato",
     nombre: "Confiabilidad de la información",
     pregunta: "¿Los datos utilizados para decidir son suficientes y oportunos?",
-    smart: "Meta propuesta: Durante 15 días, mantener ≥ 95 % de las lecturas esperadas y ≤ 5 % de sensores sin actividad por día.",
+    smart: "Meta propuesta: En la ventana móvil de 7 días, ≥ 95 % de las lecturas esperadas; hoy, ≤ 5 % de sensores sin actividad.",
     kpis: ["1.1", "1.2"],
   },
   {
@@ -44,7 +66,7 @@ export const OBJETIVOS = [
     perspectiva: "Condición productiva",
     nombre: "Control hídrico",
     pregunta: "¿Qué lotes presentan mayor riesgo hídrico?",
-    smart: "Meta propuesta: Al cierre de 15 días, ≥ 90 % de las jornadas-lote sin condición hídrica crítica sostenida sin atención.",
+    smart: "Meta propuesta: En la ventana móvil de 15 días, ≥ 90 % de las jornadas-lote sin condición hídrica crítica sostenida sin atención.",
     kpis: ["2.1"],
   },
   {
@@ -52,7 +74,7 @@ export const OBJETIVOS = [
     perspectiva: "Gestión de alertas",
     nombre: "Respuesta ante condiciones críticas",
     pregunta: "¿Qué condiciones críticas todavía requieren intervención?",
-    smart: "Meta propuesta: Durante 15 días, ≥ 90 % de alertas críticas atendidas en 24 h y ninguna abierta por más de 48 h.",
+    smart: "Meta propuesta: En la ventana móvil de 30 días, ≥ 90 % de alertas críticas atendidas en 24 h; hoy, ninguna abierta por más de 48 h.",
     kpis: ["3.1", "3.2", "3.3"],
   },
   {
@@ -60,7 +82,7 @@ export const OBJETIVOS = [
     perspectiva: "Almacenamiento",
     nombre: "Riesgo de almacenamiento",
     pregunta: "¿Cuánto producto almacenado está expuesto a riesgo?",
-    smart: "Meta propuesta: Durante 15 días, ≥ 95 % de las toneladas sin condición crítica y toda condición crítica visible el mismo día.",
+    smart: "Meta propuesta: Hoy, ≥ 95 % de las toneladas sin condición crítica; en la ventana móvil de 30 días, toda condición crítica visible el mismo día.",
     kpis: ["4.1", "4.4"],
   },
   {
@@ -68,15 +90,16 @@ export const OBJETIVOS = [
     perspectiva: "Resultado económico y comercial",
     nombre: "Cobertura para la decisión comercial",
     pregunta: "¿Qué stock presenta condiciones u oportunidades de venta?",
-    smart: "Meta propuesta: Al cierre de 15 días, 100 % del stock con cotización vigente e índice de venta calculado.",
+    smart: "Meta propuesta: Hoy, 100 % del stock con cotización vigente (3 días) e índice de venta vigente (7 días).",
     kpis: ["5.1"],
   },
 ];
 
 export const FICHAS = {
   "1.1": {
-    nombre: "Cobertura de telemetría", unidad: "%", tipo: "Leading", frecuencia: "Diaria",
-    titulo: "Evolución diaria de la cobertura de telemetría en 15 días", alcance: "acumulado 15 días", brechas: [5, 15],
+    horizonte: "Ventana móvil de 7 días",
+    nombre: "Cobertura de telemetría", unidad: "%", tipo: "Leading", frecuencia: "Diaria, ventana móvil 7 días",
+    titulo: "Cobertura de telemetría · ventana móvil de 7 días, evolución diaria (últimos 15 días)", alcance: "ventana móvil 7 días", brechas: [5, 15],
     meta: { op: ">=", valor: 95 },
     descripcion: "Proporción de las lecturas esperadas que efectivamente llegaron.",
     formula: "franjas con lectura válida ÷ franjas esperadas × 100",
@@ -85,8 +108,9 @@ export const FICHAS = {
     decision: "Si cae, identificar dispositivo y lote antes de interpretar los KPI que dependen de esa telemetría.",
   },
   "1.2": {
+    horizonte: "Estado actual / diario",
     nombre: "Sensores sin actividad", unidad: "%", tipo: "Leading", frecuencia: "Diaria",
-    titulo: "Evolución diaria de los sensores sin actividad en 15 días", alcance: "hoy", brechas: [3, 10],
+    titulo: "Sensores sin actividad · estado de cada día (últimos 15 días)", alcance: "hoy", brechas: [3, 10],
     meta: { op: "<=", valor: 5 },
     descripcion: "Sensores activos que no transmitieron dentro de su intervalo esperado.",
     formula: "sensores sin lectura en el intervalo ÷ sensores activos × 100",
@@ -95,17 +119,20 @@ export const FICHAS = {
     decision: "Revisar los sensores afectados y marcar incompleta la evaluación de sus lotes.",
   },
   "1.3": {
-    nombre: "Latencia de telemetría (P95)", unidad: "min", tipo: "Leading", frecuencia: "Diaria",
+    horizonte: "Diaria + tendencia de 7 días",
+    nombre: "Latencia de telemetría (P95)", unidad: "min", tipo: "Leading", frecuencia: "Diaria, tendencia 7 días",
+    titulo: "Latencia de telemetría P95 · valor diario y tendencia de 7 días",
     meta: null,
     descripcion: "Demora entre la medición y su recepción. Separa un sensor mudo de uno que transmite tarde.",
-    formula: "percentil 95 de (recibido_en − medido_en)",
+    formula: "percentil 95 de (recibido_en − medido_en) de las lecturas de la jornada",
     indicadores: "Hora medida y hora recibida",
     fuente: "Campo: lecturas de sensores",
     decision: "Si crece, revisar la conectividad del campo antes de confiar en el «estado actual».",
   },
   "2.1": {
-    nombre: "Jornadas-lote sin condición crítica sostenida", unidad: "%", tipo: "Lagging", frecuencia: "Diaria, acumulada 15 días",
-    titulo: "Evolución de las jornadas-lote sin condición crítica sostenida en 15 días", alcance: "acumulado 15 días", brechas: [5, 15],
+    horizonte: "Acumulado móvil de 15 días",
+    nombre: "Jornadas-lote sin condición crítica sostenida", unidad: "%", tipo: "Lagging", frecuencia: "Diaria, acumulado móvil 15 días",
+    titulo: "Jornadas-lote sin condición crítica sostenida · ventana móvil de 15 días", alcance: "acumulado móvil 15 días", brechas: [5, 15],
     meta: { op: ">=", valor: 90 },
     descripcion: "Días-lote que no permanecieron en condición hídrica crítica sostenida sin atención.",
     formula: "jornadas-lote cumplidas ÷ jornadas-lote evaluables × 100",
@@ -114,26 +141,30 @@ export const FICHAS = {
     decision: "Intervenir (riego o revisión) primero en el lote que explica más jornadas incumplidas.",
   },
   "2.2": {
-    nombre: "Horas bajo umbral crítico", unidad: "h", tipo: "Leading", frecuencia: "Diaria y acumulada",
+    horizonte: "Diaria + acumulado de 15 días",
+    nombre: "Horas bajo umbral crítico", unidad: "h", tipo: "Leading", frecuencia: "Diaria y acumulada 15 días",
+    titulo: "Horas bajo umbral crítico · diaria (valor: acumulado de 15 días)",
     meta: null,
-    descripcion: "Tiempo acumulado de los lotes con humedad de suelo por debajo del 15 %.",
+    descripcion: "Tiempo de los lotes con humedad de suelo por debajo del 15 %: se informa por día y acumulado en la ventana de 15 días.",
     formula: "Σ duración de los intervalos con humedad < 15 % (por lote)",
     indicadores: "Serie de humedad de suelo",
     fuente: "Campo: lecturas",
     decision: "Priorizar el lote con mayor exposición, comprobando antes la calidad del dato y la lluvia.",
   },
   "2.3": {
+    horizonte: "Acumulado de 15 días",
     nombre: "Recurrencia hídrica", unidad: "eventos", tipo: "Lagging", frecuencia: "Acumulada 15 días",
     meta: null,
-    descripcion: "Alertas de humedad o de falta de lluvia activadas por lote.",
-    formula: "cantidad de alertas moisture y no_rain en el período",
+    descripcion: "Alertas de humedad o de falta de lluvia activadas por lote en los últimos 15 días.",
+    formula: "cantidad de alertas moisture y no_rain de los últimos 15 días",
     indicadores: "Alertas por lote",
     fuente: "Alertas",
     decision: "Distinguir un episodio aislado de un problema repetitivo del lote.",
   },
   "3.1": {
-    nombre: "Alertas críticas atendidas en 24 h", unidad: "%", tipo: "Lagging", frecuencia: "Diaria y acumulada",
-    titulo: "Evolución de las alertas críticas atendidas en 24 h durante 15 días", alcance: "acumulado 15 días", brechas: [5, 15],
+    horizonte: "Acumulado móvil de 30 días (plazo de atención 24 h)",
+    nombre: "Alertas críticas atendidas en 24 h", unidad: "%", tipo: "Lagging", frecuencia: "Diaria, acumulado móvil 30 días",
+    titulo: "Alertas críticas atendidas en 24 h · ventana móvil de 30 días", alcance: "acumulado móvil 30 días", brechas: [5, 15],
     meta: { op: ">=", valor: 90 },
     descripcion: "Capacidad de respuesta ante condiciones críticas. Una alerta abierta con menos de 24 h todavía no se evalúa.",
     formula: "críticas atendidas en ≤ 24 h ÷ críticas evaluables × 100",
@@ -142,8 +173,9 @@ export const FICHAS = {
     decision: "Si baja, asignar responsable de guardia y revisar el canal de aviso.",
   },
   "3.2": {
-    nombre: "Tiempo medio de atención", unidad: "h", tipo: "Lagging", frecuencia: "Diaria y acumulada",
-    titulo: "Evolución del tiempo medio de atención de alertas críticas en 15 días", alcance: "acumulado 15 días", brechas: [6, 24],
+    horizonte: "Acumulado móvil de 30 días",
+    nombre: "Tiempo medio de atención", unidad: "h", tipo: "Lagging", frecuencia: "Diaria, acumulado móvil 30 días",
+    titulo: "Tiempo medio de atención de alertas críticas · ventana móvil de 30 días", alcance: "acumulado móvil 30 días", brechas: [6, 24],
     meta: { op: "<=", valor: 24 },
     descripcion: "Horas que pasan, en promedio, entre que una alerta se vuelve crítica y se atiende.",
     formula: "Σ (atendida_en − activada_en) ÷ alertas atendidas",
@@ -152,8 +184,9 @@ export const FICHAS = {
     decision: "Comparar con el plazo de 24 h para ajustar turnos y avisos.",
   },
   "3.3": {
+    horizonte: "Estado actual (vencimiento 48 h)",
     nombre: "Backlog crítico vencido", unidad: "alertas", tipo: "Leading", frecuencia: "Continua",
-    titulo: "Evolución diaria de las alertas críticas vencidas (> 48 h) en 15 días", alcance: "hoy", brechas: [0, 1],
+    titulo: "Alertas críticas vencidas (> 48 h) · estado actual y evolución diaria (últimos 15 días)", alcance: "hoy", brechas: [0, 1],
     meta: { op: "<=", valor: 0 },
     descripcion: "Alertas críticas sin revisión con más de 48 h de antigüedad.",
     formula: "críticas activas con antigüedad > 48 h",
@@ -162,8 +195,9 @@ export const FICHAS = {
     decision: "Abrir la entidad responsable de cada alerta vencida y atenderla hoy.",
   },
   "4.1": {
-    nombre: "Toneladas en condición segura", unidad: "%", tipo: "Lagging", frecuencia: "Diaria",
-    titulo: "Evolución diaria de las toneladas en condición segura en 15 días", alcance: "hoy", brechas: [5, 15],
+    horizonte: "Estado actual + tendencia de 7 días",
+    nombre: "Toneladas en condición segura", unidad: "%", tipo: "Lagging", frecuencia: "Diaria, tendencia 7 días",
+    titulo: "Toneladas en condición segura · estado actual y tendencia de 7 días", alcance: "hoy", brechas: [5, 15],
     meta: { op: ">=", valor: 95 },
     descripcion: "Stock en silos con medición vigente y sin condición crítica. Un silo sin dato no cuenta como seguro.",
     formula: "stock en silos sin condición crítica ÷ stock total × 100",
@@ -172,6 +206,7 @@ export const FICHAS = {
     decision: "Ventilar, secar, trasladar o vender el grano comprometido.",
   },
   "4.2": {
+    horizonte: "Estado actual + evolución reciente",
     nombre: "Toneladas bajo riesgo", unidad: "t", tipo: "Leading", frecuencia: "Diaria",
     meta: null,
     descripcion: "Stock actual en silos con condición crítica activa.",
@@ -181,6 +216,7 @@ export const FICHAS = {
     decision: "Priorizar por toneladas expuestas, no por cantidad de silos.",
   },
   "4.3": {
+    horizonte: "Estado actual + evolución reciente",
     nombre: "Utilización de capacidad", unidad: "%", tipo: "Lagging", frecuencia: "Diaria",
     meta: null,
     descripcion: "Ocupación de la capacidad instalada; da contexto a la exposición de cada silo.",
@@ -190,8 +226,9 @@ export const FICHAS = {
     decision: "Planificar ingresos, traslados o ventas según el espacio disponible.",
   },
   "4.4": {
-    nombre: "Condiciones críticas alertadas el mismo día", unidad: "%", tipo: "Leading", frecuencia: "Diaria",
-    titulo: "Evolución de las condiciones críticas alertadas el mismo día en 15 días", alcance: "acumulado 15 días", brechas: [5, 20],
+    horizonte: "Acumulado móvil de 30 días",
+    nombre: "Condiciones críticas alertadas el mismo día", unidad: "%", tipo: "Leading", frecuencia: "Diaria, acumulado móvil 30 días",
+    titulo: "Condiciones críticas alertadas el mismo día · ventana móvil de 30 días", alcance: "acumulado móvil 30 días", brechas: [5, 20],
     meta: { op: ">=", valor: 100 },
     descripcion: "Episodios de temperatura crítica que generaron alerta en la misma jornada.",
     formula: "episodios críticos con alerta el mismo día ÷ episodios críticos × 100",
@@ -200,8 +237,9 @@ export const FICHAS = {
     decision: "Si falta una alerta, revisar la cadena de eventos Silos → Alertas.",
   },
   "5.1": {
-    nombre: "Cobertura comercial del stock", unidad: "%", tipo: "Lagging", frecuencia: "Diaria",
-    titulo: "Evolución diaria de la cobertura comercial del stock en 15 días", alcance: "hoy", brechas: [5, 20],
+    horizonte: "Estado actual + tendencia de 7 días (cotización vigente 3 días, índice 7 días)",
+    nombre: "Cobertura comercial del stock", unidad: "%", tipo: "Lagging", frecuencia: "Diaria, tendencia 7 días",
+    titulo: "Cobertura comercial del stock · estado actual y tendencia de 7 días", alcance: "hoy", brechas: [5, 20],
     meta: { op: ">=", valor: 100 },
     descripcion: "Toneladas que tienen todo lo necesario para decidir: cotización vigente e índice de venta.",
     formula: "stock con cotización vigente e índice ÷ stock total × 100",
@@ -210,7 +248,8 @@ export const FICHAS = {
     decision: "Actualizar la cotización o recalcular el índice antes de decidir.",
   },
   "5.2": {
-    nombre: "Toneladas con señal de venta", unidad: "t", tipo: "Leading", frecuencia: "Diaria",
+    horizonte: "Estado actual + evolución de 7 días",
+    nombre: "Toneladas con señal de venta", unidad: "t", tipo: "Leading", frecuencia: "Diaria, evolución 7 días",
     meta: null,
     descripcion: "Volumen que merece revisión comercial (veredicto «sell»). No implica vender automáticamente.",
     formula: "Σ stock de silos cuyo último veredicto es sell",
@@ -219,6 +258,7 @@ export const FICHAS = {
     decision: "Revisar la oportunidad de venta de esos silos.",
   },
   "5.3": {
+    horizonte: "Valor actual",
     nombre: "Valor de referencia del stock", unidad: "USD", tipo: "Lagging", frecuencia: "Con cada cotización",
     meta: null,
     descripcion: "Valor del grano almacenado a la última cotización de cada cultivo.",
@@ -228,9 +268,10 @@ export const FICHAS = {
     decision: "Dimensionar el capital expuesto al riesgo de almacenamiento y de precio.",
   },
   "5.4": {
+    horizonte: "Último valor disponible / vigente",
     nombre: "Margen esperado por hectárea", unidad: "USD/ha", tipo: "Lagging", frecuencia: "Con cambios de precio o supuestos",
     meta: null,
-    descripcion: "Margen calculado por Agrónoma para cada cultivo, con la fecha del precio usado.",
+    descripcion: "Último margen disponible calculado por Agrónoma para cada cultivo, con la fecha del precio usado; se marca desactualizado si ese precio supera la vigencia de la cotización (3 días).",
     formula: "ingreso neto de retenciones − costos directos, fertilizante y comerciales",
     indicadores: "Rinde, costos, retenciones, precio",
     fuente: "Mercado: margen y supuestos",

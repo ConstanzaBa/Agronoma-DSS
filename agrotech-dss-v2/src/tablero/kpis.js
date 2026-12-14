@@ -1,6 +1,6 @@
 // Motor de KPI: funciones puras sobre un «dataset» normalizado (ver demoData.js y apiData.js).
 // Todas las fechas son milisegundos desde época; las jornadas son días calendario locales.
-import { ESTADOS, FICHAS, OBJETIVOS, PARAMETROS } from "./config.js";
+import { ESTADOS, FICHAS, HORIZONTES as H, OBJETIVOS, PARAMETROS } from "./config.js";
 
 export const HORA = 3_600_000;
 export const DIA = 24 * HORA;
@@ -60,6 +60,11 @@ export function jornadas(ahora, dias) {
   });
 }
 
+/** Ventana móvil de `n` jornadas que termina en la jornada `i` de un historial diario: [desde, hasta) como índices (se corta al inicio del historial). */
+const rango = (i, n) => [Math.max(0, i - n + 1), i + 1];
+/** Últimos `n` elementos (los puntos diarios que se grafican de cada KPI). */
+const ultimos = (a, n) => (n > 0 ? a.slice(-n) : []);
+
 function tendencia(serie) {
   const mitad = Math.floor(serie.length / 2);
   const prom = (a) => media(a.map((p) => p.valor).filter((v) => v !== null));
@@ -94,17 +99,18 @@ const tieneRecepcion = (l) => Number.isFinite(l.recibidoEn) && Number.isFinite(l
 const latMin = (l) => Math.max(0, (l.recibidoEn - l.medidoEn) / 60_000);
 const lecturaValida = (l) => Number.isFinite(l.humedad) && l.humedad >= 0 && l.humedad <= 100;
 
-function calidad(ds, p, dias, ahora, lecturasPorSensor) {
+function calidad(ds, p, dias, diasH, ahora, lecturasPorSensor) {
   const I = p.intervaloEsperadoH * HORA;
   const ventana = I + p.toleranciaMin * 60_000;
-  const origen = dias[0].inicio;
+  const origen = diasH[0].inicio;
+  const origenPeriodo = dias[0].inicio;
   const sensores = ds.sensores.filter((s) => s.activo);
 
   // Franjas del tamaño del intervalo: así un sensor que transmite de más no tapa a otro que no transmite.
   const porSensor = sensores.map((s) => {
     const lect = lecturasPorSensor.get(s.id) ?? [];
     const cubiertas = new Set(lect.filter(lecturaValida).map((l) => Math.floor((l.medidoEn - origen) / I)));
-    const porDia = dias.map((d) => {
+    const porDia = diasH.map((d) => {
       let esperadas = 0;
       let recibidas = 0;
       for (let k = Math.ceil((d.inicio - origen) / I); origen + k * I < d.fin; k++) {
@@ -117,24 +123,29 @@ function calidad(ds, p, dias, ahora, lecturasPorSensor) {
       return { esperadas, recibidas };
     });
     const ultima = lect.length ? lect[lect.length - 1] : null;
+    const [a7, b7] = rango(diasH.length - 1, H["1.1"].ventana);
     return {
       sensor: s,
       porDia,
-      esperadas: sum(porDia.map((x) => x.esperadas)),
-      recibidas: sum(porDia.map((x) => x.recibidas)),
+      esperadas: sum(porDia.slice(a7, b7).map((x) => x.esperadas)),
+      recibidas: sum(porDia.slice(a7, b7).map((x) => x.recibidas)),
       ultimaLectura: ultima?.medidoEn ?? null,
       sinActividad: !ultima || ahora - ultima.medidoEn > ventana,
       latenciaP95: percentil(lect.filter(tieneRecepcion).map(latMin), 95),
     };
   });
 
-  const s11 = dias.map((d, i) => ({
-    dia: d.clave,
-    valor: pct(sum(porSensor.map((x) => x.porDia[i].recibidas)), sum(porSensor.map((x) => x.porDia[i].esperadas))),
-  }));
-  const v11 = pct(sum(porSensor.map((x) => x.recibidas)), sum(porSensor.map((x) => x.esperadas)));
+  // 1.1: ventana móvil de 7 días que termina en cada jornada; un día sin franjas esperadas no suma nada (nunca cuenta como favorable).
+  const cobertura = (i) => {
+    const [a, b] = rango(i, H["1.1"].ventana);
+    const en = (campo) => sum(porSensor.map((x) => sum(x.porDia.slice(a, b).map((c) => c[campo]))));
+    return pct(en("recibidas"), en("esperadas"));
+  };
+  const i0 = diasH.length - Math.min(H["1.1"].serie, diasH.length);
+  const s11 = ultimos(diasH, H["1.1"].serie).map((d, j) => ({ dia: d.clave, valor: cobertura(i0 + j) }));
+  const v11 = cobertura(diasH.length - 1);
 
-  const s12 = dias.map((d) => {
+  const s12 = ultimos(diasH, H["1.2"].serie).map((d) => {
     const t = d.fin;
     const vigentes = sensores.filter((s) => !s.altaEn || s.altaEn <= t - I);
     const mudos = vigentes.filter(
@@ -144,10 +155,10 @@ function calidad(ds, p, dias, ahora, lecturasPorSensor) {
   });
   const v12 = pct(porSensor.filter((x) => x.sinActividad).length, porSensor.length);
 
-  const enPeriodo = [...lecturasPorSensor.values()].flat().filter((l) => l.medidoEn >= origen);
-  const lat = enPeriodo.filter(tieneRecepcion).map(latMin);
-  const s13 = dias.map((d) => {
-    const v = enPeriodo
+  const enHistorial = [...lecturasPorSensor.values()].flat().filter((l) => l.medidoEn >= origen);
+  // 1.3: valor diario (jornada actual) + tendencia de los últimos 7 días.
+  const s13 = ultimos(diasH, H["1.3"].serie).map((d) => {
+    const v = enHistorial
       .filter((l) => tieneRecepcion(l) && l.medidoEn >= d.inicio && l.medidoEn < d.fin)
       .map(latMin);
     return { dia: d.clave, valor: percentil(v, 95), mediana: percentil(v, 50), maximo: v.length ? Math.max(...v) : null };
@@ -158,14 +169,19 @@ function calidad(ds, p, dias, ahora, lecturasPorSensor) {
   for (const lista of lecturasPorSensor.values()) {
     let max = -Infinity;
     for (const l of [...lista].filter((x) => tieneRecepcion(x) && Number.isFinite(x.secuencia)).sort((a, b) => a.recibidoEn - b.recibidoEn)) {
-      if (l.secuencia < max && l.medidoEn >= origen) fueraDeSecuencia.push(l);
+      if (l.secuencia < max && l.medidoEn >= origenPeriodo) fueraDeSecuencia.push(l);
       else max = Math.max(max, l.secuencia);
     }
   }
 
-  const k13 = kpi("1.3", percentil(lat, 95), s13, { mediana: percentil(lat, 50), maximo: lat.length ? Math.max(...lat) : null });
-  if (!lat.length) k13.nota = "No disponible: las lecturas recibidas no informan la hora de recepción (recibido_en).";
-  const secuenciaDisponible = enPeriodo.some((l) => tieneRecepcion(l) && Number.isFinite(l.secuencia));
+  const hoyLat = s13.at(-1);
+  const k13 = kpi("1.3", hoyLat?.valor ?? null, s13, { mediana: hoyLat?.mediana ?? null, maximo: hoyLat?.maximo ?? null });
+  if (k13.valor === null) {
+    k13.nota = enHistorial.some(tieneRecepcion)
+      ? "Sin lecturas con hora de recepción en la jornada actual: no se completa con el día anterior."
+      : "No disponible: las lecturas recibidas no informan la hora de recepción (recibido_en).";
+  }
+  const secuenciaDisponible = enHistorial.filter((l) => l.medidoEn >= origenPeriodo).some((l) => tieneRecepcion(l) && Number.isFinite(l.secuencia));
 
   return {
     secuenciaDisponible,
@@ -214,9 +230,11 @@ function bajoUmbral(sensores, lecturasPorSensor, umbral, p, ahora) {
 
 const atencionDe = (a) => a.atendidaEn ?? a.resueltaEn ?? null;
 
-function hidrico(ds, p, dias, ahora, lecturasPorSensor) {
+function hidrico(ds, p, diasH, ahora, lecturasPorSensor) {
   const I = p.intervaloEsperadoH * HORA;
-  const origen = dias[0].inicio;
+  const V = H["2.1"].ventana; // 2.1, 2.2 y 2.3: acumulado móvil de 15 días
+  const origen = diasH[0].inicio;
+  const origenV = diasH[Math.max(0, diasH.length - V)].inicio;
   const alertasHumedad = ds.alertas.filter((a) => a.tipo === "moisture");
 
   const lotes = ds.lotes.map((lote) => {
@@ -226,7 +244,7 @@ function hidrico(ds, p, dias, ahora, lecturasPorSensor) {
     const advertencia = bajoUmbral(sensores, lecturasPorSensor, p.humedadAdvertencia, p, ahora);
     const franjas = new Set(lect.map((l) => Math.floor((l.medidoEn - origen) / I)));
 
-    const porDia = dias.map((d) => {
+    const porDiaH = diasH.map((d) => {
       let esperadas = 0;
       let cubiertas = 0;
       for (let k = Math.ceil((d.inicio - origen) / I); origen + k * I + I <= d.fin; k++) {
@@ -252,6 +270,8 @@ function hidrico(ds, p, dias, ahora, lecturasPorSensor) {
       };
     });
 
+    const porDia = porDiaH.slice(-V);
+
     // Humedad actual: el sensor vigente más seco del lote.
     const actuales = sensores
       .map((s) => (lecturasPorSensor.get(s.id) ?? []).at(-1))
@@ -261,19 +281,24 @@ function hidrico(ds, p, dias, ahora, lecturasPorSensor) {
       sensores: sensores.length,
       sensoresVigentes: actuales.length,
       humedadActual: actuales.length ? Math.min(...actuales.map((l) => l.humedad)) : null,
-      porDia,
+      porDia, // últimos 15 días (ventana de los KPI 2.x)
+      porDiaH, // historial completo, para las ventanas móviles
       horasCriticas: sum(porDia.map((x) => x.horasCriticas)),
       horasAdvertencia: sum(porDia.map((x) => x.horasAdvertencia)),
       jornadasIncumplidas: porDia.filter((x) => x.evaluable && !x.cumple).length,
       recurrencia: ds.alertas.filter(
-        (a) => (a.tipo === "moisture" || a.tipo === "no_rain") && a.loteId === lote.id && a.activadaEn >= origen,
+        (a) => (a.tipo === "moisture" || a.tipo === "no_rain") && a.loteId === lote.id && a.activadaEn >= origenV,
       ).length,
     };
   });
 
-  const celdas = (i) => lotes.map((l) => l.porDia[i]);
-  const s21 = dias.map((d, i) => {
-    const ev = celdas(i).filter((c) => c.evaluable);
+  const celdas = (i) => lotes.map((l) => l.porDiaH[i]);
+  const iV = diasH.length - Math.min(H["2.1"].serie, diasH.length);
+  const diasSerie = ultimos(diasH, H["2.1"].serie);
+  // 2.1: cada punto es la ventana móvil de 15 días que termina ese día.
+  const s21 = diasSerie.map((d, j) => {
+    const [a, b] = rango(iV + j, V);
+    const ev = lotes.flatMap((l) => l.porDiaH.slice(a, b)).filter((c) => c.evaluable);
     return { dia: d.clave, valor: pct(ev.filter((c) => c.cumple).length, ev.length) };
   });
   const todas = lotes.flatMap((l) => l.porDia).filter((c) => c.monitoreada);
@@ -289,7 +314,7 @@ function hidrico(ds, p, dias, ahora, lecturasPorSensor) {
     kpis: [
       k21,
       kpi("2.2", hayDatos ? sum(lotes.map((l) => l.horasCriticas)) : null,
-        dias.map((d, i) => ({ dia: d.clave, valor: celdas(i).some((c) => c.evaluable) ? sum(celdas(i).map((c) => c.horasCriticas)) : null }))),
+        diasSerie.map((d, j) => ({ dia: d.clave, valor: celdas(iV + j).some((c) => c.evaluable) ? sum(celdas(iV + j).map((c) => c.horasCriticas)) : null }))),
       kpi("2.3", ds.fuentes.alertas ? sum(lotes.map((l) => l.recurrencia)) : null),
     ],
     lotes,
@@ -299,17 +324,17 @@ function hidrico(ds, p, dias, ahora, lecturasPorSensor) {
 // ── Perspectiva 3: gestión de alertas ───────────────────────────────────────
 export const inicioCritico = (a) => (a.severidad === "critical" ? (a.escaladaEn ?? a.activadaEn) : null);
 
-function alertas(ds, p, dias, ahora) {
-  const origen = dias[0].inicio;
+function alertas(ds, p, diasH, ahora) {
   const plazo = p.plazoAtencionH * HORA;
   const criticas = ds.alertas
     .filter((a) => a.severidad === "critical")
     .map((a) => ({ ...a, inicio: inicioCritico(a), atencion: atencionDe(a) }));
   const abiertaEn = (a, t) => a.inicio <= t && (a.atencion === null || a.atencion > t) && a.estado !== "resolved";
 
-  // Foto del período acumulado hasta el instante t.
-  const alCierre = (t) => {
-    const del = criticas.filter((a) => a.inicio >= origen && a.inicio <= t);
+  // Foto del instante t: 3.1 y 3.2 acumulan una ventana móvil de 30 días que termina en t; 3.3 es el estado a ese instante.
+  const alCierre = (t, ventana = H["3.1"].ventana) => {
+    const desde = sumarDias(inicioDia(t), -(ventana - 1));
+    const del = criticas.filter((a) => a.inicio >= desde && a.inicio <= t);
     const atendidas = del.filter((a) => a.atencion !== null && a.atencion <= t);
     const evaluables = del.filter((a) => (a.atencion !== null && a.atencion <= t) || t - a.inicio >= plazo);
     const enPlazo = atendidas.filter((a) => a.atencion - a.inicio <= plazo);
@@ -323,15 +348,16 @@ function alertas(ds, p, dias, ahora) {
     };
   };
 
-  const fotos = dias.map((d) => ({ dia: d.clave, ...alCierre(d.fin) }));
+  const fotos = ultimos(diasH, H["3.1"].serie).map((d) => ({ dia: d.clave, ...alCierre(d.fin) }));
+  const fotos33 = ultimos(diasH, H["3.3"].serie).map((d) => ({ dia: d.clave, ...alCierre(d.fin) }));
   const hoy = alCierre(ahora);
   const hay = ds.fuentes.alertas;
-  const serie = (campo) => fotos.map((f) => ({ dia: f.dia, valor: hay ? f[campo] : null }));
+  const serie = (campo, f = fotos) => f.map((x) => ({ dia: x.dia, valor: hay ? x[campo] : null }));
 
   const k31 = kpi("3.1", hay ? hoy.cumplimiento : null, serie("cumplimiento"), { detalle: hoy });
   const k32 = kpi("3.2", hay ? hoy.tiempoMedio : null, serie("tiempoMedio"));
-  const k33 = kpi("3.3", hay ? hoy.vencidas : null, serie("vencidas"));
-  if (hay && hoy.evaluables === 0) k31.nota = "No hubo alertas críticas evaluables en el período.";
+  const k33 = kpi("3.3", hay ? hoy.vencidas : null, serie("vencidas", fotos33));
+  if (hay && hoy.evaluables === 0) k31.nota = "No hubo alertas críticas evaluables en los últimos 30 días.";
 
   const abiertas = ds.alertas
     .filter((a) => a.estado === "active")
@@ -373,7 +399,7 @@ export function condicionSilo(silo, med, t, p = PARAMETROS) {
   return med.temp > silo.limiteTemp || med.hum > humMax ? "vigilancia" : "normal";
 }
 
-function almacenamiento(ds, p, dias, ahora) {
+function almacenamiento(ds, p, diasH, ahora) {
   const hay = ds.fuentes.silos;
   const foto = (t) =>
     ds.silos.map((s) => {
@@ -393,27 +419,28 @@ function almacenamiento(ds, p, dias, ahora) {
     };
   };
 
-  const fotos = dias.map((d) => ({ dia: d.clave, ...resumen(foto(d.fin)) }));
+  const fotosH = diasH.map((d) => ({ dia: d.clave, ...resumen(foto(d.fin)) }));
   const actual = foto(ahora);
   const hoy = resumen(actual);
   // Sin historial de mediciones solo se conoce el estado de HOY: los días anteriores no se reconstruyen.
   const histOk = ds.fuentes.historialSilos !== false;
-  const ver = (i) => hay && (histOk || i === fotos.length - 1);
+  const ver = (i) => hay && (histOk || i === fotosH.length - 1);
+  const recorte = (id, campo, f = (x) => x[campo]) => ultimos(fotosH.map((x, i) => ({ dia: x.dia, valor: ver(i) ? f(x) : null })), H[id].serie);
   const NOTA_HIST = "Serie diaria no disponible: el servidor no expone el historial de mediciones de silo. Solo vale el dato de hoy.";
   const capacidad = sum(ds.silos.map((s) => s.capacidad));
 
-  const k41 = kpi("4.1", hay ? hoy.pctSeguras : null, fotos.map((f, i) => ({ dia: f.dia, valor: ver(i) ? f.pctSeguras : null })), { detalle: hoy });
+  const k41 = kpi("4.1", hay ? hoy.pctSeguras : null, recorte("4.1", "pctSeguras"), { detalle: hoy });
   if (hay && !histOk) k41.nota = NOTA_HIST;
   // Si el incumplimiento se debe solo a falta de datos (no a riesgo comprobado), no se declara «crítico».
   if (hay && k41.estado !== "ok" && hoy.total > 0 && (hoy.enRiesgo / hoy.total) * 100 <= 100 - FICHAS["4.1"].meta.valor) {
     k41.estado = hoy.sinDatos >= hoy.desactualizadas ? "insuficiente" : "desactualizado";
   }
 
-  const k42 = kpi("4.2", hay ? hoy.enRiesgo : null, fotos.map((f, i) => ({ dia: f.dia, valor: ver(i) ? f.enRiesgo : null })));
+  const k42 = kpi("4.2", hay ? hoy.enRiesgo : null, recorte("4.2", "enRiesgo"));
   if (hay && !histOk) k42.nota = NOTA_HIST;
 
   // 4.4: cada episodio de temperatura crítica debe tener su alerta crítica en la misma jornada.
-  const origen = dias[0].inicio;
+  const origen = diasH[Math.max(0, diasH.length - H["4.4"].ventana)].inicio; // 4.4: ventana móvil de 30 días
   const episodios = [];
   for (const s of ds.silos) {
     let enEpisodio = false;
@@ -432,7 +459,7 @@ function almacenamiento(ds, p, dias, ahora) {
   }
   const puede44 = hay && histOk && ds.fuentes.alertas;
   const v44 = puede44 ? pct(episodios.filter((e) => e.conAlerta).length, episodios.length) : null;
-  const s44 = dias.map((d) => {
+  const s44 = ultimos(diasH, H["4.4"].serie).map((d) => {
     const hasta = episodios.filter((e) => e.medidoEn <= d.fin);
     const sinFuentes = !puede44;
     return { dia: d.clave, valor: sinFuentes ? null : hasta.length ? pct(hasta.filter((e) => e.conAlerta).length, hasta.length) : 100 };
@@ -443,14 +470,14 @@ function almacenamiento(ds, p, dias, ahora) {
   } else if (puede44 && episodios.length === 0) {
     k44.valor = 100;
     k44.estado = "ok";
-    k44.nota = "Sin episodios de temperatura crítica en el período.";
+    k44.nota = "Sin episodios de temperatura crítica en los últimos 30 días.";
   }
 
   return {
     kpis: [
       k41,
       k42,
-      kpi("4.3", hay ? pct(hoy.total, capacidad) : null, fotos.map((f) => ({ dia: f.dia, valor: hay ? pct(f.total, capacidad) : null }))),
+      kpi("4.3", hay ? pct(hoy.total, capacidad) : null, ultimos(fotosH, H["4.3"].serie).map((f) => ({ dia: f.dia, valor: hay ? pct(f.total, capacidad) : null }))),
       k44,
     ],
     silos: ds.silos.map((s, i) => ({
@@ -465,7 +492,7 @@ function almacenamiento(ds, p, dias, ahora) {
 }
 
 // ── Perspectiva 5: resultado económico y comercial ──────────────────────────
-function comercial(ds, p, dias, ahora) {
+function comercial(ds, p, diasH, ahora) {
   const hay = ds.fuentes.silos && ds.fuentes.comercial;
   const precioEn = (cultivoId, t) =>
     (ds.cotizaciones[cultivoId] ?? []).filter((c) => c.fecha <= claveDia(t)).at(-1) ?? null;
@@ -492,7 +519,8 @@ function comercial(ds, p, dias, ahora) {
     };
   };
 
-  const fotos = dias.map((d) => ({ dia: d.clave, ...resumen(foto(d.fin)) }));
+  // 5.1 y 5.2: estado actual + evolución de 7 días (cada día con su cotización e índice vigentes a ese cierre).
+  const fotos = ultimos(diasH, H["5.1"].serie).map((d) => ({ dia: d.clave, ...resumen(foto(d.fin)) }));
   const actual = foto(ahora);
   const hoy = resumen(actual);
   const serie = (campo) => fotos.map((f) => ({ dia: f.dia, valor: hay ? f[campo] : null }));
@@ -501,10 +529,19 @@ function comercial(ds, p, dias, ahora) {
   if (hay && k51.estado !== "ok" && hoy.vencido) k51.estado = "desactualizado";
   const margenes = Object.values(ds.margenes ?? {});
   const mv = margenes.map((m) => m.margenUsdHa).filter(Number.isFinite);
-  const k54 = kpi("5.4", ds.fuentes.comercial && mv.length ? media(mv) : null);
+  // 5.4: último margen disponible; vigente solo si el precio con el que se calculó respeta la vigencia de la cotización.
+  const fechaMargen = margenes.map((m) => m.fecha).filter(Boolean).map((f) => String(f).slice(0, 10)).sort().at(-1) ?? null;
+  const margenVigente = !!fechaMargen && fechaMargen >= claveDia(sumarDias(ahora, -p.vigenciaCotizacionDias));
+  const k54 = kpi("5.4", ds.fuentes.comercial && mv.length ? media(mv) : null, [], { fechaPrecio: fechaMargen, vigente: margenVigente });
+  if (k54.valor !== null && fechaMargen) {
+    k54.nota = margenVigente
+      ? `Último margen disponible, con precio del ${fechaMargen} (vigente).`
+      : `Último margen disponible, con precio del ${fechaMargen}: desactualizado (supera ${p.vigenciaCotizacionDias} días).`;
+    if (!margenVigente) k54.estado = "desactualizado";
+  }
 
   return {
-    kpis: [k51, kpi("5.2", hay ? hoy.venta : null, serie("venta")), kpi("5.3", hay ? hoy.valor : null, serie("valor")), k54],
+    kpis: [k51, kpi("5.2", hay ? hoy.venta : null, serie("venta")), kpi("5.3", hay ? hoy.valor : null, []), k54],
     silos: actual,
   };
 }
@@ -530,7 +567,7 @@ function matriz(ds, p, hid, alm, ale) {
       : prioridad === "Media" ? "Vigilar la tendencia de humedad." : "Sin acción.";
     return {
       tipo: "lote", id: l.id, nombre: l.nombre, calidad, condicion,
-      exposicion: `${l.horasCriticas.toFixed(0)} h críticas`, magnitud: l.horasCriticas,
+      exposicion: `${l.horasCriticas.toFixed(0)} h críticas (15 d)`, magnitud: l.horasCriticas,
       alertas: al.length, criticas: criticas.length, vencidas: criticas.filter((a) => a.vencida).length, prioridad, accion,
     };
   });
@@ -562,23 +599,26 @@ function matriz(ds, p, hid, alm, ale) {
 export function calcularTablero(dataset, { ahora = dataset.ahora, parametros = {}, incluirSimulados = false } = {}) {
   const p = { ...PARAMETROS, ...parametros };
   const esDemo = dataset.origen === "simulado";
+  // Las alertas simuladas se siguen excluyendo. Las lecturas de sensores de Campo NO se filtran por `simulada`:
+  // sin sensores físicos, sus lecturas son la telemetría operativa válida de la cuenta.
   const visible = (x) => esDemo || incluirSimulados || !x.simulada;
   const ds = {
     ...dataset,
     ahora,
     fuentes: { telemetria: true, alertas: true, silos: true, comercial: true, ...dataset.fuentes },
-    lecturas: dataset.lecturas.filter(visible),
+    lecturas: dataset.lecturas, // excepción: lecturas de sensores de Campo, siempre válidas aunque simulada=true
     alertas: dataset.alertas.filter(visible),
   };
-  const dias = jornadas(ahora, p.periodoDias);
+  const dias = jornadas(ahora, p.periodoDias); // período de los gráficos de análisis (no define ningún KPI)
+  const diasH = jornadas(ahora, p.historialDias); // historial diario sobre el que cada KPI calcula su propio horizonte
   const lecturasPorSensor = agrupar(ds.lecturas.filter((l) => l.medidoEn <= ahora), "sensorId");
   for (const l of lecturasPorSensor.values()) l.sort((a, b) => a.medidoEn - b.medidoEn);
 
-  const cal = calidad(ds, p, dias, ahora, lecturasPorSensor);
-  const hid = hidrico(ds, p, dias, ahora, lecturasPorSensor);
-  const ale = alertas(ds, p, dias, ahora);
-  const alm = almacenamiento(ds, p, dias, ahora);
-  const com = comercial(ds, p, dias, ahora);
+  const cal = calidad(ds, p, dias, diasH, ahora, lecturasPorSensor);
+  const hid = hidrico(ds, p, diasH, ahora, lecturasPorSensor);
+  const ale = alertas(ds, p, diasH, ahora);
+  const alm = almacenamiento(ds, p, diasH, ahora);
+  const com = comercial(ds, p, diasH, ahora);
 
   // Si no se pudo leer la telemetría, sus KPI no se calculan con datos parciales.
   if (!ds.fuentes.telemetria) {
@@ -604,7 +644,8 @@ export function calcularTablero(dataset, { ahora = dataset.ahora, parametros = {
     esDemo,
     ahora,
     parametros: p,
-    dias,
+    dias, // SOLO período de las vistas analíticas (gráficos de humedad, lluvia, silos, cotización); ningún KPI lo usa
+    historial: diasH,
     kpis,
     objetivos,
     calidad: cal,
@@ -613,8 +654,8 @@ export function calcularTablero(dataset, { ahora = dataset.ahora, parametros = {
     almacenamiento: alm,
     comercial: com,
     matriz: matriz(ds, p, hid, alm, ale),
-    simuladasExcluidas: dataset.lecturas.length - ds.lecturas.length,
-    lecturasSimuladas: ds.lecturas.filter((l) => l.simulada).length,
+    simuladasExcluidas: dataset.lecturas.length - ds.lecturas.length, // siempre 0: las lecturas de sensores de Campo no se excluyen
+    lecturasSimuladas: ds.lecturas.filter((l) => l.simulada).length, // informativo: lecturas de los sensores operativos de Campo
     totalLecturas: ds.lecturas.length,
   };
 }

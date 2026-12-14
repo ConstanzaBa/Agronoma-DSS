@@ -37,8 +37,8 @@ export function generarDemo(ahora = Date.now()) {
   const lecturas = [];
   for (const s of sensores) {
     let secuencia = 0;
-    // Una lectura cada 3 h, a mitad de franja; 18 días para tener contexto previo al período.
-    for (let t = sumarDias(inicioDia(ahora), -17) + 1.5 * HORA; t <= ahora - 0.1 * HORA; t += 3 * HORA) {
+    // Una lectura cada 3 h, a mitad de franja; 30 días de historial para las ventanas móviles de los KPI.
+    for (let t = sumarDias(inicioDia(ahora), -29) + 1.5 * HORA; t <= ahora - 0.1 * HORA; t += 3 * HORA) {
       const h = (ahora - t) / HORA;
       secuencia++;
       if (s.id === 402 && h < 31) continue; // sensor que dejó de transmitir hace 31 h
@@ -91,7 +91,7 @@ export function generarDemo(ahora = Date.now()) {
   ];
 
   const mov = (h, direccion, toneladas) => ({ fecha: claveDia(hace(h)), direccion, toneladas });
-  const mediciones = (fn, desdeH = 408, hastaH = 4) => {
+  const mediciones = (fn, desdeH = 720, hastaH = 4) => {
     const r = [];
     for (let h = desdeH; h >= hastaH; h -= 24) r.push({ medidoEn: hace(h + 1), ...fn(h) });
     return r;
@@ -115,7 +115,7 @@ export function generarDemo(ahora = Date.now()) {
     {
       id: 4, nombre: "Silobolsa Soja 4", establecimientoId: 2, cultivoId: 1, cultivo: "Soja", capacidad: 200, limiteTemp: 25,
       movimientos: [mov(450, "in", 150)],
-      mediciones: mediciones(() => ({ temp: 21 + ruido(0.4), hum: 13 }), 408, 124), // sin medir hace 5 días
+      mediciones: mediciones(() => ({ temp: 21 + ruido(0.4), hum: 13 }), 720, 124), // sin medir hace 5 días
     },
   ].map((s) => ({
     ...s,

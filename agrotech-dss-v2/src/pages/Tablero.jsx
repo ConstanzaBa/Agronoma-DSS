@@ -62,7 +62,7 @@ export default function Tablero({ dark, onToggle }) {
         if (c.signal.aborted) return null;
         if (isFirstLoginPending()) { navigate("/primer-ingreso", { replace: true }); return null; }
         setAdmin(isAdmin());
-        return cargarDatosReales({ periodoDias: PARAMETROS.periodoDias, admin: isAdmin(), signal: c.signal });
+        return cargarDatosReales({ periodoDias: PARAMETROS.historialDias, admin: isAdmin(), signal: c.signal });
       })
       .then((d) => d && !c.signal.aborted && setDs(d))
       .catch((e) => e.name !== "AbortError" && setError(e.message))
@@ -70,14 +70,14 @@ export default function Tablero({ dark, onToggle }) {
     return () => c.abort();
   }, [demo, version, navigate]);
 
-  // Los datos reales excluyen siempre lo marcado como simulado: reales y simulados nunca se mezclan.
-  // En modo demo, el simulador transforma el dataset simulado; con datos reales no interviene.
+  // Se excluye lo marcado como simulado (p. ej. alertas), salvo las LECTURAS de los sensores de Campo: sin sensores
+  // físicos, son la telemetría operativa válida de la cuenta aunque tengan simulada=true. El modo demo es un dataset aparte.
+  // En modo demo, el simulador transforma el dataset simulado; con datos de la cuenta no interviene.
   const base = useMemo(() => (ds && ds.origen === "simulado" ? aplicarEscenario(ds, sim) : ds), [ds, sim]);
   const dsv = useMemo(
-    () => (base && base.origen === "real" ? { ...base, lecturas: base.lecturas.filter((l) => !l.simulada), alertas: base.alertas.filter((a) => !a.simulada) } : base),
+    () => (base && base.origen === "real" ? { ...base, alertas: base.alertas.filter((a) => !a.simulada) } : base),
     [base],
   );
-  const simuladasExcluidas = base && dsv ? base.lecturas.length - dsv.lecturas.length : 0;
   const t = useMemo(
     () => dsv && calcularTablero(dsv, { incluirSimulados: false, parametros: { intervaloEsperadoH: intervalo } }),
     [dsv, intervalo],
@@ -95,7 +95,7 @@ export default function Tablero({ dark, onToggle }) {
             <div className="mr-auto min-w-0">
               <h1 className="flex flex-wrap items-center gap-2 text-lg font-bold leading-tight">Tablero estratégico <Insignia /></h1>
               <p className="truncate text-xs text-canopy-600 dark:text-canopy-300">
-                Agrónoma DSS{t && ` · ${diaCorto(t.dias[0].clave)} al ${diaCorto(t.dias.at(-1).clave)} · ${demo ? "escenario SIMULADO" : `datos cargados ${fechaHora(t.ahora)}`}`}
+                Agrónoma DSS{t && ` · historial ${diaCorto(t.historial[0].clave)} al ${diaCorto(t.historial.at(-1).clave)} · ${demo ? "escenario SIMULADO" : `datos cargados ${fechaHora(t.ahora)}`}`}
                 {!demo && usuario && ` · ${ROLE_LABELS[usuario.rol] ?? "Rol sin identificar"}`}
               </p>
             </div>
@@ -130,7 +130,7 @@ export default function Tablero({ dark, onToggle }) {
               <div className="flex flex-wrap items-center gap-2 text-xs">
                 <span className="rounded border border-green-600 px-2 py-0.5 font-bold uppercase tracking-wider text-green-800 dark:border-gold-300 dark:text-gold-300">Datos reales</span>
                 <span className="rounded-full border border-canopy-200 px-2.5 py-1 dark:border-white/10">
-                  {simuladasExcluidas ? `${simuladasExcluidas} lecturas marcadas como simuladas fueron excluidas` : "Sin lecturas simuladas en la cuenta"}
+                  Telemetría operativa de la cuenta (sensores operativos de Campo)
                 </span>
                 <span className="rounded-full border border-canopy-200 px-2.5 py-1 dark:border-white/10">{admin ? "Incluye datos comerciales (administrador)" : "Sin datos comerciales: tu rol no tiene acceso"}</span>
                 {ds?.avisos.length > 0 && (

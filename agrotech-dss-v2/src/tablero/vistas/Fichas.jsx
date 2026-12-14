@@ -3,7 +3,7 @@ import { Panel as Card, COLOR, Esquina, Etiqueta, Pastilla } from "../ui.jsx";
 import { FICHAS, HERRAMIENTA, OBJETIVOS } from "../config.js";
 import { metaTexto, valorKpi } from "../formato.js";
 
-const DETALLES = [["descripcion", "Descripción"], ["decision", "Decisión asociada"], ["indicadores", "Indicadores"], ["fuente", "Fuente"], ["frecuencia", "Frecuencia"], ["unidad", "Unidad"]];
+const DETALLES = [["descripcion", "Descripción"], ["decision", "Decisión asociada"], ["horizonte", "Horizonte temporal"], ["indicadores", "Indicadores"], ["fuente", "Fuente"], ["frecuencia", "Frecuencia"], ["unidad", "Unidad"]];
 
 function Severidad({ brechas }) {
   if (!brechas) return null;
