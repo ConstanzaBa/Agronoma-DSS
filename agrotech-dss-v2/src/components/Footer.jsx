@@ -1,10 +1,9 @@
-import { Link } from "react-router-dom";
 import { Github, Radio } from "lucide-react";
+import { Link } from "react-router-dom";
 import HashLink from "./HashLink.jsx";
 
 const REPO_URL = "https://github.com/ConstanzaBa/Agronoma-DSS";
 
-// Solo enlaces que existen: secciones de la landing y rutas de la app.
 const columns = [
   {
     title: "Producto",
@@ -15,13 +14,27 @@ const columns = [
     ],
   },
   {
-    title: "Desarrolladores",
+    title: "GitHub",
+    links: [{ label: "Repositorio", href: REPO_URL }],
+  },
+  {
+    title: "Desarrollo",
     links: [
+      { label: "Presentación", href: "/presentaciones/pdc.html" },
+      {
+        label: "Informe de amenazas",
+        href: "/informes/informe-de-amenazas.pdf",
+      },
+      {
+        label: "Informe de consultoría",
+        href: "/informes/Agr%C3%B3noma%20DSS%20-%20Consultor%C3%ADa.pdf",
+      },
       { label: "API Docs", to: "/docs" },
-      { label: "Repositorio GitHub", href: REPO_URL },
-      { label: "Informe de amenazas", href: "/informe-de-amenazas.pdf" },
-      { label: "Presentación", href: "/presentacion/" },
     ],
+  },
+  {
+    title: "Tableros",
+    links: [{ label: "Presentación", href: "/presentaciones/infi.html" }],
   },
   {
     title: "Cuenta",
@@ -48,7 +61,7 @@ export default function Footer() {
           </span>
         </div>
 
-        <div className="mt-14 grid gap-10 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-14 grid gap-10 sm:grid-cols-2 lg:grid-cols-5">
           {columns.map((c) => (
             <div key={c.title}>
               <h4 className="font-mono text-xs font-bold uppercase tracking-widest text-gold-400">
@@ -59,35 +72,50 @@ export default function Footer() {
                 {c.links.map((l) => (
                   <li key={l.label}>
                     {l.href ? (
-                      <a href={l.href} target="_blank" rel="noopener noreferrer" className={linkCls}>
+                      <a
+                        href={l.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={linkCls}
+                      >
                         {l.label}
                       </a>
                     ) : l.hash ? (
-                      <HashLink to={l.to} className={linkCls}>{l.label}</HashLink>
+                      <HashLink to={l.to} className={linkCls}>
+                        {l.label}
+                      </HashLink>
                     ) : (
-                      <Link to={l.to} className={linkCls}>{l.label}</Link>
+                      <Link to={l.to} className={linkCls}>
+                        {l.label}
+                      </Link>
                     )}
                   </li>
                 ))}
               </ul>
             </div>
           ))}
+        </div>
 
-          <div>
-            <p className="font-mono text-xs leading-relaxed text-canopy-300">
-              Software DSS para la administración interna de tus lotes: campo, sensores IoT, silos,
-              mercado y alertas en un solo lugar.
-            </p>
-            <div className="mt-6 flex gap-4 text-gold-400">
-              <a href={REPO_URL} target="_blank" rel="noopener noreferrer" aria-label="GitHub">
-                <Github size={20} />
-              </a>
-            </div>
+        <div className="mx-auto mt-14 max-w-xl text-center">
+          <p className="font-mono text-xs leading-relaxed text-canopy-300">
+            Software DSS para la administración interna de tus lotes: campo,
+            sensores IoT, silos, mercado y alertas en un solo lugar.
+          </p>
+          <div className="mt-6 flex justify-center gap-4 text-gold-400">
+            <a
+              href={REPO_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="GitHub"
+            >
+              <Github size={20} />
+            </a>
           </div>
         </div>
 
         <div className="mt-14 border-t border-white/10 pt-8 text-center font-mono text-[11px] uppercase tracking-wider text-canopy-300/70">
-          System_Copyright © {new Date().getFullYear()} Agronoma. Todos los derechos reservados.
+          System_Copyright © {new Date().getFullYear()} Agronoma. Todos los
+          derechos reservados.
         </div>
       </div>
     </footer>
