@@ -19,7 +19,7 @@ class ProxyController extends Controller
 
     public function __construct(private ClienteServicios $clientes, private ValidadorToken $validador, private ContextoUsuario $contexto) {}
 
-    /** Rutas sin token: `POST /v1/auth/{registro,login,contratacion}`. */
+    /** Rutas sin token: `POST /v1/auth/{registro,login,contratacion,recuperar-contrasena,restablecer-contrasena}`. */
     public function publico(Request $request, string $ruta): Response
     {
         Log::info('Pedido público', ['ruta' => $ruta]);

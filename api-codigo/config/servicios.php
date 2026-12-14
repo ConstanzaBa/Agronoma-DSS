@@ -16,15 +16,20 @@ return [
         'alertas' => ['url' => env('SERVICIO_ALERTAS_URL'), 'timeout' => 3],
     ],
 
-    // Timeout (segundos) de las tres rutas públicas de Auth, según el flujo real de cada una:
+    // Timeout (segundos) de las rutas públicas de Auth, según el flujo real de cada una:
     //  - login:        sin llamadas a otros servicios (consulta + hash de contraseña).
     //  - registro:     Auth llama a Campo (5 s) y, si falla, compensa en Campo (otros 5 s) = 10 s + margen.
     //  - contratacion: Campo (5 s) + envío del correo + compensación en Campo (5 s) si algo falla.
+    //  - recuperar-contrasena: Auth responde 202 y envía el correo después de responder; si el hosting no corta la
+    //                  respuesta antes de terminar, el envío SMTP cuenta (MAIL_TIMEOUT): mismo margen que contratacion.
+    //  - restablecer-contrasena: solo base de datos y hash de la contraseña, sin llamadas a otros servicios.
     // Un timeout menor haría responder 503 por operaciones que Auth todavía puede completar.
     'auth_publico' => [
         'login' => 8,
         'registro' => 15,
         'contratacion' => 20,
+        'recuperar-contrasena' => 20,
+        'restablecer-contrasena' => 8,
     ],
 
     'breaker' => [
