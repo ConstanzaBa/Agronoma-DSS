@@ -1,0 +1,201 @@
+[2026-12-04 15:28:45] local.DEBUG: From: =?utf-8?Q?Agr=C3=B3noma?= Alertas <alertas@agronoma.local>
+To: mercadomvalentina230@gmail.com
+Subject: Prueba
+MIME-Version: 1.0
+Date: Fri, 04 Dec 2026 15:28:44 +0000
+Message-ID: <db1fa650adcfaa4cf0fd53df26c510de@agronoma.local>
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+Prueba de correo de Agrónoma Alertas  
+[2026-12-04 15:30:01] local.DEBUG: From: =?utf-8?Q?Agr=C3=B3noma?= Alertas <alertas@agronoma.local>
+To: mercadomvalentina230@gmail.com
+Subject: Prueba
+MIME-Version: 1.0
+Date: Fri, 04 Dec 2026 15:30:01 +0000
+Message-ID: <a7a6749fb1e10fed3d4cd948b7156bcb@agronoma.local>
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+Prueba de correo de Agrónoma Alertas  
+[2026-12-04 15:34:21] production.ERROR: Failed to authenticate on SMTP server with username "alertas@agronoma.site" using the following authenticators: "LOGIN", "PLAIN". Authenticator "LOGIN" returned "Expected response code "235" but got code "535", with message "535 Incorrect authentication data".". Authenticator "PLAIN" returned "Expected response code "235" but got code "535", with message "535 Incorrect authentication data".". {"exception":"[object] (Symfony\\Component\\Mailer\\Exception\\TransportException(code: 535): Failed to authenticate on SMTP server with username \"alertas@agronoma.site\" using the following authenticators: \"LOGIN\", \"PLAIN\". Authenticator \"LOGIN\" returned \"Expected response code \"235\" but got code \"535\", with message \"535 Incorrect authentication data\".\". Authenticator \"PLAIN\" returned \"Expected response code \"235\" but got code \"535\", with message \"535 Incorrect authentication data\".\". at C:/laragon/www/agronoma/alertas/vendor/symfony/mailer/Transport/Smtp/EsmtpTransport.php:269)
+[stacktrace]
+#0 C:/laragon/www/agronoma/alertas/vendor/symfony/mailer/Transport/Smtp/EsmtpTransport.php(199): Symfony/Component/Mailer/Transport/Smtp/EsmtpTransport->handleAuth(Array)
+#1 C:/laragon/www/agronoma/alertas/vendor/symfony/mailer/Transport/Smtp/EsmtpTransport.php(150): Symfony/Component/Mailer/Transport/Smtp/EsmtpTransport->doEhloCommand()
+#2 C:/laragon/www/agronoma/alertas/vendor/symfony/mailer/Transport/Smtp/SmtpTransport.php(259): Symfony/Component/Mailer/Transport/Smtp/EsmtpTransport->executeCommand('HELO alertas.ag...', Array)
+#3 C:/laragon/www/agronoma/alertas/vendor/symfony/mailer/Transport/Smtp/SmtpTransport.php(287): Symfony/Component/Mailer/Transport/Smtp/SmtpTransport->doHeloCommand()
+#4 C:/laragon/www/agronoma/alertas/vendor/symfony/mailer/Transport/Smtp/SmtpTransport.php(215): Symfony/Component/Mailer/Transport/Smtp/SmtpTransport->start()
+#5 C:/laragon/www/agronoma/alertas/vendor/symfony/mailer/Transport/AbstractTransport.php(69): Symfony/Component/Mailer/Transport/Smtp/SmtpTransport->doSend(Object(Symfony/Component/Mailer/SentMessage))
+#6 C:/laragon/www/agronoma/alertas/vendor/symfony/mailer/Transport/Smtp/SmtpTransport.php(142): Symfony/Component/Mailer/Transport/AbstractTransport->send(Object(Symfony/Component/Mime/Email), Object(Symfony/Component/Mailer/DelayedEnvelope))
+#7 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Mail/Mailer.php(589): Symfony/Component/Mailer/Transport/Smtp/SmtpTransport->send(Object(Symfony/Component/Mime/Email), Object(Symfony/Component/Mailer/DelayedEnvelope))
+#8 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Mail/Mailer.php(332): Illuminate/Mail/Mailer->sendSymfonyMessage(Object(Symfony/Component/Mime/Email))
+#9 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Mail/Mailer.php(224): Illuminate/Mail/Mailer->send(NULL, Array, Object(Closure))
+#10 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Mail/MailManager.php(647): Illuminate/Mail/Mailer->raw('Prueba de corre...', Object(Closure))
+#11 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Support/Facades/Facade.php(364): Illuminate/Mail/MailManager->__call('raw', Array)
+#12 C:/laragon/www/agronoma/alertas/routes/console.php(33): Illuminate/Support/Facades/Facade::__callStatic('raw', Array)
+#13 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Container/BoundMethod.php(36): Illuminate/Foundation/Console/ClosureCommand->{closure:C:/laragon/www/agronoma/alertas/routes/console.php:32}('mercadomvalenti...')
+#14 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Container/Util.php(43): Illuminate/Container/BoundMethod::{closure:Illuminate/Container/BoundMethod::call():35}()
+#15 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Container/BoundMethod.php(84): Illuminate/Container/Util::unwrapIfClosure(Object(Closure))
+#16 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Container/BoundMethod.php(35): Illuminate/Container/BoundMethod::callBoundMethod(Object(Illuminate/Foundation/Application), Object(Closure), Object(Closure))
+#17 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Container/Container.php(803): Illuminate/Container/BoundMethod::call(Object(Illuminate/Foundation/Application), Object(Closure), Array, NULL)
+#18 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Foundation/Console/ClosureCommand.php(69): Illuminate/Container/Container->call(Object(Closure), Array)
+#19 C:/laragon/www/agronoma/alertas/vendor/symfony/console/Command/Command.php(341): Illuminate/Foundation/Console/ClosureCommand->execute(Object(Symfony/Component/Console/Input/ArgvInput), Object(Illuminate/Console/OutputStyle))
+#20 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Console/Command.php(261): Symfony/Component/Console/Command/Command->run(Object(Symfony/Component/Console/Input/ArgvInput), Object(Illuminate/Console/OutputStyle))
+#21 C:/laragon/www/agronoma/alertas/vendor/symfony/console/Application.php(1127): Illuminate/Console/Command->run(Object(Symfony/Component/Console/Input/ArgvInput), Object(Symfony/Component/Console/Output/ConsoleOutput))
+#22 C:/laragon/www/agronoma/alertas/vendor/symfony/console/Application.php(357): Symfony/Component/Console/Application->doRunCommand(Object(Illuminate/Foundation/Console/ClosureCommand), Object(Symfony/Component/Console/Input/ArgvInput), Object(Symfony/Component/Console/Output/ConsoleOutput))
+#23 C:/laragon/www/agronoma/alertas/vendor/symfony/console/Application.php(196): Symfony/Component/Console/Application->doRun(Object(Symfony/Component/Console/Input/ArgvInput), Object(Symfony/Component/Console/Output/ConsoleOutput))
+#24 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Foundation/Console/Kernel.php(205): Symfony/Component/Console/Application->run(Object(Symfony/Component/Console/Input/ArgvInput), Object(Symfony/Component/Console/Output/ConsoleOutput))
+#25 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Foundation/Application.php(1243): Illuminate/Foundation/Console/Kernel->handle(Object(Symfony/Component/Console/Input/ArgvInput), Object(Symfony/Component/Console/Output/ConsoleOutput))
+#26 C:/laragon/www/agronoma/alertas/artisan(16): Illuminate/Foundation/Application->handleCommand(Object(Symfony/Component/Console/Input/ArgvInput))
+#27 {main}
+"} 
+[2026-12-13 03:59:14] local.INFO: Purga de eventos_procesados {"borradas":0,"retencion_dias":30,"corte":"2026-11-13 03:59:13","completa":true,"segundos":0.18} 
+[2026-12-13 04:59:01] local.INFO: Purga de eventos_procesados {"borradas":0,"retencion_dias":30,"corte":"2026-11-13 04:59:01","completa":true,"segundos":0.01} 
+[2026-12-13 05:12:31] local.ERROR: SQLSTATE[42S02]: Base table or view not found: 1146 Table 'agronoma_alertas.cache' doesn't exist (Connection: mysql, Host: 127.0.0.1, Port: 3306, Database: agronoma_alertas, SQL: select * from `cache` where `key` in (agronomaalertas-cache-illuminate:schedule:paused)) {"exception":"[object] (Illuminate\\Database\\QueryException(code: 42S02): SQLSTATE[42S02]: Base table or view not found: 1146 Table 'agronoma_alertas.cache' doesn't exist (Connection: mysql, Host: 127.0.0.1, Port: 3306, Database: agronoma_alertas, SQL: select * from `cache` where `key` in (agronomaalertas-cache-illuminate:schedule:paused)) at C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Database/Connection.php:864)
+[stacktrace]
+#0 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Database/Connection.php(820): Illuminate/Database/Connection->runQueryCallback('select * from `...', Array, Object(Closure))
+#1 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Database/Connection.php(433): Illuminate/Database/Connection->run('select * from `...', Array, Object(Closure))
+#2 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Database/Query/Builder.php(3640): Illuminate/Database/Connection->select('select * from `...', Array, true, Array)
+#3 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Database/Query/Builder.php(3624): Illuminate/Database/Query/Builder->runSelect()
+#4 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Cache/DatabaseStore.php(142): Illuminate/Database/Query/Builder->get()
+#5 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Cache/DatabaseStore.php(117): Illuminate/Cache/DatabaseStore->many(Array)
+#6 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Cache/Repository.php(138): Illuminate/Cache/DatabaseStore->get('illuminate:sche...')
+#7 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Console/Scheduling/ScheduleRunCommand.php(305): Illuminate/Cache/Repository->get('illuminate:sche...', false)
+#8 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Console/Scheduling/ScheduleRunCommand.php(248): Illuminate/Console/Scheduling/ScheduleRunCommand->isPaused()
+#9 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Console/Scheduling/ScheduleRunCommand.php(145): Illuminate/Console/Scheduling/ScheduleRunCommand->repeatEvents(Object(Illuminate/Support/Collection))
+#10 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Container/BoundMethod.php(36): Illuminate/Console/Scheduling/ScheduleRunCommand->handle(Object(Illuminate/Console/Scheduling/Schedule), Object(Illuminate/Events/Dispatcher), Object(Illuminate/Cache/Repository), Object(NunoMaduro/Collision/Adapters/Laravel/ExceptionHandler))
+#11 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Container/Util.php(43): Illuminate/Container/BoundMethod::{closure:Illuminate/Container/BoundMethod::call():35}()
+#12 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Container/BoundMethod.php(96): Illuminate/Container/Util::unwrapIfClosure(Object(Closure))
+#13 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Container/BoundMethod.php(35): Illuminate/Container/BoundMethod::callBoundMethod(Object(Illuminate/Foundation/Application), Array, Object(Closure))
+#14 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Container/Container.php(803): Illuminate/Container/BoundMethod::call(Object(Illuminate/Foundation/Application), Array, Array, NULL)
+#15 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Console/Command.php(292): Illuminate/Container/Container->call(Array)
+#16 C:/laragon/www/agronoma/alertas/vendor/symfony/console/Command/Command.php(341): Illuminate/Console/Command->execute(Object(Symfony/Component/Console/Input/ArgvInput), Object(Illuminate/Console/OutputStyle))
+#17 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Console/Command.php(261): Symfony/Component/Console/Command/Command->run(Object(Symfony/Component/Console/Input/ArgvInput), Object(Illuminate/Console/OutputStyle))
+#18 C:/laragon/www/agronoma/alertas/vendor/symfony/console/Application.php(1127): Illuminate/Console/Command->run(Object(Symfony/Component/Console/Input/ArgvInput), Object(Symfony/Component/Console/Output/ConsoleOutput))
+#19 C:/laragon/www/agronoma/alertas/vendor/symfony/console/Application.php(357): Symfony/Component/Console/Application->doRunCommand(Object(Illuminate/Console/Scheduling/ScheduleRunCommand), Object(Symfony/Component/Console/Input/ArgvInput), Object(Symfony/Component/Console/Output/ConsoleOutput))
+#20 C:/laragon/www/agronoma/alertas/vendor/symfony/console/Application.php(196): Symfony/Component/Console/Application->doRun(Object(Symfony/Component/Console/Input/ArgvInput), Object(Symfony/Component/Console/Output/ConsoleOutput))
+#21 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Foundation/Console/Kernel.php(205): Symfony/Component/Console/Application->run(Object(Symfony/Component/Console/Input/ArgvInput), Object(Symfony/Component/Console/Output/ConsoleOutput))
+#22 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Foundation/Application.php(1243): Illuminate/Foundation/Console/Kernel->handle(Object(Symfony/Component/Console/Input/ArgvInput), Object(Symfony/Component/Console/Output/ConsoleOutput))
+#23 C:/laragon/www/agronoma/alertas/artisan(16): Illuminate/Foundation/Application->handleCommand(Object(Symfony/Component/Console/Input/ArgvInput))
+#24 {main}
+
+[previous exception] [object] (PDOException(code: 42S02): SQLSTATE[42S02]: Base table or view not found: 1146 Table 'agronoma_alertas.cache' doesn't exist at C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Database/Connection.php:442)
+[stacktrace]
+#0 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Database/Connection.php(442): PDO->prepare('select * from `...')
+#1 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Database/Connection.php(853): Illuminate/Database/Connection->{closure:Illuminate/Database/Connection::select():433}('select * from `...', Array)
+#2 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Database/Connection.php(820): Illuminate/Database/Connection->runQueryCallback('select * from `...', Array, Object(Closure))
+#3 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Database/Connection.php(433): Illuminate/Database/Connection->run('select * from `...', Array, Object(Closure))
+#4 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Database/Query/Builder.php(3640): Illuminate/Database/Connection->select('select * from `...', Array, true, Array)
+#5 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Database/Query/Builder.php(3624): Illuminate/Database/Query/Builder->runSelect()
+#6 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Cache/DatabaseStore.php(142): Illuminate/Database/Query/Builder->get()
+#7 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Cache/DatabaseStore.php(117): Illuminate/Cache/DatabaseStore->many(Array)
+#8 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Cache/Repository.php(138): Illuminate/Cache/DatabaseStore->get('illuminate:sche...')
+#9 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Console/Scheduling/ScheduleRunCommand.php(305): Illuminate/Cache/Repository->get('illuminate:sche...', false)
+#10 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Console/Scheduling/ScheduleRunCommand.php(248): Illuminate/Console/Scheduling/ScheduleRunCommand->isPaused()
+#11 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Console/Scheduling/ScheduleRunCommand.php(145): Illuminate/Console/Scheduling/ScheduleRunCommand->repeatEvents(Object(Illuminate/Support/Collection))
+#12 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Container/BoundMethod.php(36): Illuminate/Console/Scheduling/ScheduleRunCommand->handle(Object(Illuminate/Console/Scheduling/Schedule), Object(Illuminate/Events/Dispatcher), Object(Illuminate/Cache/Repository), Object(NunoMaduro/Collision/Adapters/Laravel/ExceptionHandler))
+#13 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Container/Util.php(43): Illuminate/Container/BoundMethod::{closure:Illuminate/Container/BoundMethod::call():35}()
+#14 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Container/BoundMethod.php(96): Illuminate/Container/Util::unwrapIfClosure(Object(Closure))
+#15 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Container/BoundMethod.php(35): Illuminate/Container/BoundMethod::callBoundMethod(Object(Illuminate/Foundation/Application), Array, Object(Closure))
+#16 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Container/Container.php(803): Illuminate/Container/BoundMethod::call(Object(Illuminate/Foundation/Application), Array, Array, NULL)
+#17 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Console/Command.php(292): Illuminate/Container/Container->call(Array)
+#18 C:/laragon/www/agronoma/alertas/vendor/symfony/console/Command/Command.php(341): Illuminate/Console/Command->execute(Object(Symfony/Component/Console/Input/ArgvInput), Object(Illuminate/Console/OutputStyle))
+#19 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Console/Command.php(261): Symfony/Component/Console/Command/Command->run(Object(Symfony/Component/Console/Input/ArgvInput), Object(Illuminate/Console/OutputStyle))
+#20 C:/laragon/www/agronoma/alertas/vendor/symfony/console/Application.php(1127): Illuminate/Console/Command->run(Object(Symfony/Component/Console/Input/ArgvInput), Object(Symfony/Component/Console/Output/ConsoleOutput))
+#21 C:/laragon/www/agronoma/alertas/vendor/symfony/console/Application.php(357): Symfony/Component/Console/Application->doRunCommand(Object(Illuminate/Console/Scheduling/ScheduleRunCommand), Object(Symfony/Component/Console/Input/ArgvInput), Object(Symfony/Component/Console/Output/ConsoleOutput))
+#22 C:/laragon/www/agronoma/alertas/vendor/symfony/console/Application.php(196): Symfony/Component/Console/Application->doRun(Object(Symfony/Component/Console/Input/ArgvInput), Object(Symfony/Component/Console/Output/ConsoleOutput))
+#23 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Foundation/Console/Kernel.php(205): Symfony/Component/Console/Application->run(Object(Symfony/Component/Console/Input/ArgvInput), Object(Symfony/Component/Console/Output/ConsoleOutput))
+#24 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Foundation/Application.php(1243): Illuminate/Foundation/Console/Kernel->handle(Object(Symfony/Component/Console/Input/ArgvInput), Object(Symfony/Component/Console/Output/ConsoleOutput))
+#25 C:/laragon/www/agronoma/alertas/artisan(16): Illuminate/Foundation/Application->handleCommand(Object(Symfony/Component/Console/Input/ArgvInput))
+#26 {main}
+"} 
+[2026-12-13 05:13:01] local.INFO: Purga de eventos_procesados {"borradas":0,"retencion_dias":30,"corte":"2026-11-13 05:13:01","completa":true,"segundos":0.0} 
+[2026-12-13 05:37:38] local.INFO: Feed SSE abierto {"id_solicitud":"d0315a2b-eccc-488a-a0be-e57c24f2ed9d","usuario_id":1,"desde_id":30} 
+[2026-12-13 13:13:39] local.ERROR: SQLSTATE[HY000] [2002] No se puede establecer una conexión ya que el equipo de destino denegó expresamente dicha conexión (Connection: mysql, Host: 127.0.0.1, Port: 3306, Database: agronoma_alertas, SQL: delete from `cache`) {"exception":"[object] (Illuminate\\Database\\QueryException(code: 2002): SQLSTATE[HY000] [2002] No se puede establecer una conexión ya que el equipo de destino denegó expresamente dicha conexión (Connection: mysql, Host: 127.0.0.1, Port: 3306, Database: agronoma_alertas, SQL: delete from `cache`) at C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Database/Connection.php:864)
+[stacktrace]
+#0 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Database/Connection.php(820): Illuminate/Database/Connection->runQueryCallback('delete from `ca...', Array, Object(Closure))
+#1 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Database/Connection.php(621): Illuminate/Database/Connection->run('delete from `ca...', Array, Object(Closure))
+#2 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Database/Connection.php(585): Illuminate/Database/Connection->affectingStatement('delete from `ca...', Array)
+#3 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Database/Query/Builder.php(4590): Illuminate/Database/Connection->delete('delete from `ca...', Array)
+#4 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Cache/DatabaseStore.php(450): Illuminate/Database/Query/Builder->delete()
+#5 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Cache/Repository.php(1086): Illuminate/Cache/DatabaseStore->flush()
+#6 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Cache/Console/ClearCommand.php(81): Illuminate/Cache/Repository->__call('flush', Array)
+#7 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Container/BoundMethod.php(36): Illuminate/Cache/Console/ClearCommand->handle()
+#8 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Container/Util.php(43): Illuminate/Container/BoundMethod::{closure:Illuminate/Container/BoundMethod::call():35}()
+#9 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Container/BoundMethod.php(96): Illuminate/Container/Util::unwrapIfClosure(Object(Closure))
+#10 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Container/BoundMethod.php(35): Illuminate/Container/BoundMethod::callBoundMethod(Object(Illuminate/Foundation/Application), Array, Object(Closure))
+#11 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Container/Container.php(803): Illuminate/Container/BoundMethod::call(Object(Illuminate/Foundation/Application), Array, Array, NULL)
+#12 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Console/Command.php(292): Illuminate/Container/Container->call(Array)
+#13 C:/laragon/www/agronoma/alertas/vendor/symfony/console/Command/Command.php(341): Illuminate/Console/Command->execute(Object(Symfony/Component/Console/Input/ArrayInput), Object(Illuminate/Console/OutputStyle))
+#14 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Console/Command.php(261): Symfony/Component/Console/Command/Command->run(Object(Symfony/Component/Console/Input/ArrayInput), Object(Illuminate/Console/OutputStyle))
+#15 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Console/Concerns/CallsCommands.php(68): Illuminate/Console/Command->run(Object(Symfony/Component/Console/Input/ArrayInput), Object(Symfony/Component/Console/Output/NullOutput))
+#16 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Console/Concerns/CallsCommands.php(41): Illuminate/Console/Command->runCommand('cache:clear', Array, Object(Symfony/Component/Console/Output/NullOutput))
+#17 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Console/Concerns/CallsCommands.php(53): Illuminate/Console/Command->callSilent('cache:clear', Array)
+#18 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Foundation/Console/OptimizeClearCommand.php(48): Illuminate/Console/Command->callSilently('cache:clear')
+#19 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Console/View/Components/Task.php(43): Illuminate/Foundation/Console/OptimizeClearCommand->{closure:Illuminate/Foundation/Console/OptimizeClearCommand::handle():48}()
+#20 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Console/View/Components/Factory.php(61): Illuminate/Console/View/Components/Task->render('cache', Object(Closure))
+#21 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Foundation/Console/OptimizeClearCommand.php(48): Illuminate/Console/View/Components/Factory->__call('task', Array)
+#22 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Container/BoundMethod.php(36): Illuminate/Foundation/Console/OptimizeClearCommand->handle()
+#23 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Container/Util.php(43): Illuminate/Container/BoundMethod::{closure:Illuminate/Container/BoundMethod::call():35}()
+#24 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Container/BoundMethod.php(96): Illuminate/Container/Util::unwrapIfClosure(Object(Closure))
+#25 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Container/BoundMethod.php(35): Illuminate/Container/BoundMethod::callBoundMethod(Object(Illuminate/Foundation/Application), Array, Object(Closure))
+#26 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Container/Container.php(803): Illuminate/Container/BoundMethod::call(Object(Illuminate/Foundation/Application), Array, Array, NULL)
+#27 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Console/Command.php(292): Illuminate/Container/Container->call(Array)
+#28 C:/laragon/www/agronoma/alertas/vendor/symfony/console/Command/Command.php(341): Illuminate/Console/Command->execute(Object(Symfony/Component/Console/Input/ArgvInput), Object(Illuminate/Console/OutputStyle))
+#29 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Console/Command.php(261): Symfony/Component/Console/Command/Command->run(Object(Symfony/Component/Console/Input/ArgvInput), Object(Illuminate/Console/OutputStyle))
+#30 C:/laragon/www/agronoma/alertas/vendor/symfony/console/Application.php(1127): Illuminate/Console/Command->run(Object(Symfony/Component/Console/Input/ArgvInput), Object(Symfony/Component/Console/Output/ConsoleOutput))
+#31 C:/laragon/www/agronoma/alertas/vendor/symfony/console/Application.php(357): Symfony/Component/Console/Application->doRunCommand(Object(Illuminate/Foundation/Console/OptimizeClearCommand), Object(Symfony/Component/Console/Input/ArgvInput), Object(Symfony/Component/Console/Output/ConsoleOutput))
+#32 C:/laragon/www/agronoma/alertas/vendor/symfony/console/Application.php(196): Symfony/Component/Console/Application->doRun(Object(Symfony/Component/Console/Input/ArgvInput), Object(Symfony/Component/Console/Output/ConsoleOutput))
+#33 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Foundation/Console/Kernel.php(205): Symfony/Component/Console/Application->run(Object(Symfony/Component/Console/Input/ArgvInput), Object(Symfony/Component/Console/Output/ConsoleOutput))
+#34 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Foundation/Application.php(1243): Illuminate/Foundation/Console/Kernel->handle(Object(Symfony/Component/Console/Input/ArgvInput), Object(Symfony/Component/Console/Output/ConsoleOutput))
+#35 C:/laragon/www/agronoma/alertas/artisan(16): Illuminate/Foundation/Application->handleCommand(Object(Symfony/Component/Console/Input/ArgvInput))
+#36 {main}
+
+[previous exception] [object] (PDOException(code: 2002): SQLSTATE[HY000] [2002] No se puede establecer una conexión ya que el equipo de destino denegó expresamente dicha conexión at C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Database/Connectors/Connector.php:67)
+[stacktrace]
+#0 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Database/Connectors/Connector.php(67): PDO::connect('mysql:host=127....', 'root', Object(SensitiveParameterValue), Array)
+#1 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Database/Connectors/Connector.php(44): Illuminate/Database/Connectors/Connector->createPdoConnection('mysql:host=127....', 'root', Object(SensitiveParameterValue), Array)
+#2 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Database/Connectors/MySqlConnector.php(24): Illuminate/Database/Connectors/Connector->createConnection('mysql:host=127....', Array, Array)
+#3 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Database/Connectors/ConnectionFactory.php(220): Illuminate/Database/Connectors/MySqlConnector->connect(Array)
+#4 [internal function]: Illuminate/Database/Connectors/ConnectionFactory->{closure:Illuminate/Database/Connectors/ConnectionFactory::createPdoResolverWithHosts():213}()
+#5 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Database/Connection.php(1333): call_user_func(Object(Closure))
+#6 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Database/Connection.php(629): Illuminate/Database/Connection->getPdo()
+#7 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Database/Connection.php(853): Illuminate/Database/Connection->{closure:Illuminate/Database/Connection::affectingStatement():621}('delete from `ca...', Array)
+#8 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Database/Connection.php(820): Illuminate/Database/Connection->runQueryCallback('delete from `ca...', Array, Object(Closure))
+#9 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Database/Connection.php(621): Illuminate/Database/Connection->run('delete from `ca...', Array, Object(Closure))
+#10 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Database/Connection.php(585): Illuminate/Database/Connection->affectingStatement('delete from `ca...', Array)
+#11 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Database/Query/Builder.php(4590): Illuminate/Database/Connection->delete('delete from `ca...', Array)
+#12 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Cache/DatabaseStore.php(450): Illuminate/Database/Query/Builder->delete()
+#13 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Cache/Repository.php(1086): Illuminate/Cache/DatabaseStore->flush()
+#14 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Cache/Console/ClearCommand.php(81): Illuminate/Cache/Repository->__call('flush', Array)
+#15 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Container/BoundMethod.php(36): Illuminate/Cache/Console/ClearCommand->handle()
+#16 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Container/Util.php(43): Illuminate/Container/BoundMethod::{closure:Illuminate/Container/BoundMethod::call():35}()
+#17 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Container/BoundMethod.php(96): Illuminate/Container/Util::unwrapIfClosure(Object(Closure))
+#18 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Container/BoundMethod.php(35): Illuminate/Container/BoundMethod::callBoundMethod(Object(Illuminate/Foundation/Application), Array, Object(Closure))
+#19 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Container/Container.php(803): Illuminate/Container/BoundMethod::call(Object(Illuminate/Foundation/Application), Array, Array, NULL)
+#20 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Console/Command.php(292): Illuminate/Container/Container->call(Array)
+#21 C:/laragon/www/agronoma/alertas/vendor/symfony/console/Command/Command.php(341): Illuminate/Console/Command->execute(Object(Symfony/Component/Console/Input/ArrayInput), Object(Illuminate/Console/OutputStyle))
+#22 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Console/Command.php(261): Symfony/Component/Console/Command/Command->run(Object(Symfony/Component/Console/Input/ArrayInput), Object(Illuminate/Console/OutputStyle))
+#23 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Console/Concerns/CallsCommands.php(68): Illuminate/Console/Command->run(Object(Symfony/Component/Console/Input/ArrayInput), Object(Symfony/Component/Console/Output/NullOutput))
+#24 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Console/Concerns/CallsCommands.php(41): Illuminate/Console/Command->runCommand('cache:clear', Array, Object(Symfony/Component/Console/Output/NullOutput))
+#25 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Console/Concerns/CallsCommands.php(53): Illuminate/Console/Command->callSilent('cache:clear', Array)
+#26 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Foundation/Console/OptimizeClearCommand.php(48): Illuminate/Console/Command->callSilently('cache:clear')
+#27 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Console/View/Components/Task.php(43): Illuminate/Foundation/Console/OptimizeClearCommand->{closure:Illuminate/Foundation/Console/OptimizeClearCommand::handle():48}()
+#28 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Console/View/Components/Factory.php(61): Illuminate/Console/View/Components/Task->render('cache', Object(Closure))
+#29 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Foundation/Console/OptimizeClearCommand.php(48): Illuminate/Console/View/Components/Factory->__call('task', Array)
+#30 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Container/BoundMethod.php(36): Illuminate/Foundation/Console/OptimizeClearCommand->handle()
+#31 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Container/Util.php(43): Illuminate/Container/BoundMethod::{closure:Illuminate/Container/BoundMethod::call():35}()
+#32 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Container/BoundMethod.php(96): Illuminate/Container/Util::unwrapIfClosure(Object(Closure))
+#33 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Container/BoundMethod.php(35): Illuminate/Container/BoundMethod::callBoundMethod(Object(Illuminate/Foundation/Application), Array, Object(Closure))
+#34 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Container/Container.php(803): Illuminate/Container/BoundMethod::call(Object(Illuminate/Foundation/Application), Array, Array, NULL)
+#35 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Console/Command.php(292): Illuminate/Container/Container->call(Array)
+#36 C:/laragon/www/agronoma/alertas/vendor/symfony/console/Command/Command.php(341): Illuminate/Console/Command->execute(Object(Symfony/Component/Console/Input/ArgvInput), Object(Illuminate/Console/OutputStyle))
+#37 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Console/Command.php(261): Symfony/Component/Console/Command/Command->run(Object(Symfony/Component/Console/Input/ArgvInput), Object(Illuminate/Console/OutputStyle))
+#38 C:/laragon/www/agronoma/alertas/vendor/symfony/console/Application.php(1127): Illuminate/Console/Command->run(Object(Symfony/Component/Console/Input/ArgvInput), Object(Symfony/Component/Console/Output/ConsoleOutput))
+#39 C:/laragon/www/agronoma/alertas/vendor/symfony/console/Application.php(357): Symfony/Component/Console/Application->doRunCommand(Object(Illuminate/Foundation/Console/OptimizeClearCommand), Object(Symfony/Component/Console/Input/ArgvInput), Object(Symfony/Component/Console/Output/ConsoleOutput))
+#40 C:/laragon/www/agronoma/alertas/vendor/symfony/console/Application.php(196): Symfony/Component/Console/Application->doRun(Object(Symfony/Component/Console/Input/ArgvInput), Object(Symfony/Component/Console/Output/ConsoleOutput))
+#41 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Foundation/Console/Kernel.php(205): Symfony/Component/Console/Application->run(Object(Symfony/Component/Console/Input/ArgvInput), Object(Symfony/Component/Console/Output/ConsoleOutput))
+#42 C:/laragon/www/agronoma/alertas/vendor/laravel/framework/src/Illuminate/Foundation/Application.php(1243): Illuminate/Foundation/Console/Kernel->handle(Object(Symfony/Component/Console/Input/ArgvInput), Object(Symfony/Component/Console/Output/ConsoleOutput))
+#43 C:/laragon/www/agronoma/alertas/artisan(16): Illuminate/Foundation/Application->handleCommand(Object(Symfony/Component/Console/Input/ArgvInput))
+#44 {main}
+"} 
