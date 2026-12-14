@@ -1,0 +1,242 @@
+// Parámetros, metas y fichas del Tablero Estratégico.
+// Todas las metas y umbrales de este archivo son METAS PROPUESTAS, pendientes de validación por la operación:
+// no son valores históricos demostrados ni compromisos aprobados.
+
+export const PARAMETROS = {
+  periodoDias: 15,
+  intervaloEsperadoH: 3, // cada cuánto debe transmitir un sensor
+  toleranciaMin: 30, // margen antes de declarar un sensor sin actividad
+  humedadCritica: 15, // % humedad de suelo (mismo umbral que Campo)
+  humedadAdvertencia: 25,
+  horasSostenida: 6, // horas seguidas bajo el umbral crítico
+  coberturaMinimaJornada: 0.5, // fracción de franjas con dato para evaluar una jornada-lote
+  plazoAtencionH: 24,
+  vencidaH: 48,
+  margenTempCriticaC: 5, // misma regla que Alertas: límite + 5 °C
+  margenHumCriticaPct: 2, // humedad del grano: límite del cultivo + 2 puntos
+  humedadGranoMax: { soja: 13.5, maiz: 14.5, trigo: 14, girasol: 11, otro: 14 },
+  vigenciaMedicionH: 72,
+  vigenciaCotizacionDias: 3,
+  vigenciaIndiceDias: 7,
+};
+
+export const ESTADOS = {
+  ok: { texto: "Cumple la meta propuesta", icono: "✔", color: "#0ca30c", peso: 0 },
+  leve: { texto: "No cumple · leve", icono: "▲", color: "#fab219", peso: 1 },
+  desactualizado: { texto: "Desactualizado", icono: "◷", color: "#0ea5e9", peso: 2 },
+  insuficiente: { texto: "No disponible / Datos insuficientes", icono: "?", color: "#8a8f98", peso: 3 },
+  medio: { texto: "No cumple · medio", icono: "!", color: "#ec835a", peso: 4 },
+  critico: { texto: "No cumple · crítico", icono: "✖", color: "#d03b3b", peso: 5 },
+  info: { texto: "Informativo", icono: "i", color: "#8a8f98", peso: -1 },
+};
+
+export const OBJETIVOS = [
+  {
+    id: "O1",
+    perspectiva: "Calidad del dato",
+    nombre: "Confiabilidad de la información",
+    pregunta: "¿Los datos utilizados para decidir son suficientes y oportunos?",
+    smart: "Meta propuesta: Durante 15 días, mantener ≥ 95 % de las lecturas esperadas y ≤ 5 % de sensores sin actividad por día.",
+    kpis: ["1.1", "1.2"],
+  },
+  {
+    id: "O2",
+    perspectiva: "Condición productiva",
+    nombre: "Control hídrico",
+    pregunta: "¿Qué lotes presentan mayor riesgo hídrico?",
+    smart: "Meta propuesta: Al cierre de 15 días, ≥ 90 % de las jornadas-lote sin condición hídrica crítica sostenida sin atención.",
+    kpis: ["2.1"],
+  },
+  {
+    id: "O3",
+    perspectiva: "Gestión de alertas",
+    nombre: "Respuesta ante condiciones críticas",
+    pregunta: "¿Qué condiciones críticas todavía requieren intervención?",
+    smart: "Meta propuesta: Durante 15 días, ≥ 90 % de alertas críticas atendidas en 24 h y ninguna abierta por más de 48 h.",
+    kpis: ["3.1", "3.2", "3.3"],
+  },
+  {
+    id: "O4",
+    perspectiva: "Almacenamiento",
+    nombre: "Riesgo de almacenamiento",
+    pregunta: "¿Cuánto producto almacenado está expuesto a riesgo?",
+    smart: "Meta propuesta: Durante 15 días, ≥ 95 % de las toneladas sin condición crítica y toda condición crítica visible el mismo día.",
+    kpis: ["4.1", "4.4"],
+  },
+  {
+    id: "O5",
+    perspectiva: "Resultado económico y comercial",
+    nombre: "Cobertura para la decisión comercial",
+    pregunta: "¿Qué stock presenta condiciones u oportunidades de venta?",
+    smart: "Meta propuesta: Al cierre de 15 días, 100 % del stock con cotización vigente e índice de venta calculado.",
+    kpis: ["5.1"],
+  },
+];
+
+export const FICHAS = {
+  "1.1": {
+    nombre: "Cobertura de telemetría", unidad: "%", tipo: "Leading", frecuencia: "Diaria",
+    titulo: "Evolución diaria de la cobertura de telemetría en 15 días", alcance: "acumulado 15 días", brechas: [5, 15],
+    meta: { op: ">=", valor: 95 },
+    descripcion: "Proporción de las lecturas esperadas que efectivamente llegaron.",
+    formula: "franjas con lectura válida ÷ franjas esperadas × 100",
+    indicadores: "Lecturas por sensor, hora de medición, intervalo esperado",
+    fuente: "Campo: dispositivos y lecturas de sensores",
+    decision: "Si cae, identificar dispositivo y lote antes de interpretar los KPI que dependen de esa telemetría.",
+  },
+  "1.2": {
+    nombre: "Sensores sin actividad", unidad: "%", tipo: "Leading", frecuencia: "Diaria",
+    titulo: "Evolución diaria de los sensores sin actividad en 15 días", alcance: "hoy", brechas: [3, 10],
+    meta: { op: "<=", valor: 5 },
+    descripcion: "Sensores activos que no transmitieron dentro de su intervalo esperado.",
+    formula: "sensores sin lectura en el intervalo ÷ sensores activos × 100",
+    indicadores: "Última lectura de cada sensor, sensores activos",
+    fuente: "Campo: dispositivos, última conexión y lecturas",
+    decision: "Revisar los sensores afectados y marcar incompleta la evaluación de sus lotes.",
+  },
+  "1.3": {
+    nombre: "Latencia de telemetría (P95)", unidad: "min", tipo: "Leading", frecuencia: "Diaria",
+    meta: null,
+    descripcion: "Demora entre la medición y su recepción. Separa un sensor mudo de uno que transmite tarde.",
+    formula: "percentil 95 de (recibido_en − medido_en)",
+    indicadores: "Hora medida y hora recibida",
+    fuente: "Campo: lecturas de sensores",
+    decision: "Si crece, revisar la conectividad del campo antes de confiar en el «estado actual».",
+  },
+  "2.1": {
+    nombre: "Jornadas-lote sin condición crítica sostenida", unidad: "%", tipo: "Lagging", frecuencia: "Diaria, acumulada 15 días",
+    titulo: "Evolución de las jornadas-lote sin condición crítica sostenida en 15 días", alcance: "acumulado 15 días", brechas: [5, 15],
+    meta: { op: ">=", valor: 90 },
+    descripcion: "Días-lote que no permanecieron en condición hídrica crítica sostenida sin atención.",
+    formula: "jornadas-lote cumplidas ÷ jornadas-lote evaluables × 100",
+    indicadores: "Humedad de suelo, umbral crítico (15 %), duración (≥ 6 h), atención de la alerta",
+    fuente: "Campo: lecturas · Alertas: tipo moisture",
+    decision: "Intervenir (riego o revisión) primero en el lote que explica más jornadas incumplidas.",
+  },
+  "2.2": {
+    nombre: "Horas bajo umbral crítico", unidad: "h", tipo: "Leading", frecuencia: "Diaria y acumulada",
+    meta: null,
+    descripcion: "Tiempo acumulado de los lotes con humedad de suelo por debajo del 15 %.",
+    formula: "Σ duración de los intervalos con humedad < 15 % (por lote)",
+    indicadores: "Serie de humedad de suelo",
+    fuente: "Campo: lecturas",
+    decision: "Priorizar el lote con mayor exposición, comprobando antes la calidad del dato y la lluvia.",
+  },
+  "2.3": {
+    nombre: "Recurrencia hídrica", unidad: "eventos", tipo: "Lagging", frecuencia: "Acumulada 15 días",
+    meta: null,
+    descripcion: "Alertas de humedad o de falta de lluvia activadas por lote.",
+    formula: "cantidad de alertas moisture y no_rain en el período",
+    indicadores: "Alertas por lote",
+    fuente: "Alertas",
+    decision: "Distinguir un episodio aislado de un problema repetitivo del lote.",
+  },
+  "3.1": {
+    nombre: "Alertas críticas atendidas en 24 h", unidad: "%", tipo: "Lagging", frecuencia: "Diaria y acumulada",
+    titulo: "Evolución de las alertas críticas atendidas en 24 h durante 15 días", alcance: "acumulado 15 días", brechas: [5, 15],
+    meta: { op: ">=", valor: 90 },
+    descripcion: "Capacidad de respuesta ante condiciones críticas. Una alerta abierta con menos de 24 h todavía no se evalúa.",
+    formula: "críticas atendidas en ≤ 24 h ÷ críticas evaluables × 100",
+    indicadores: "Fecha de activación (o escalada), fecha de atención",
+    fuente: "Alertas: ciclo de vida",
+    decision: "Si baja, asignar responsable de guardia y revisar el canal de aviso.",
+  },
+  "3.2": {
+    nombre: "Tiempo medio de atención", unidad: "h", tipo: "Lagging", frecuencia: "Diaria y acumulada",
+    titulo: "Evolución del tiempo medio de atención de alertas críticas en 15 días", alcance: "acumulado 15 días", brechas: [6, 24],
+    meta: { op: "<=", valor: 24 },
+    descripcion: "Horas que pasan, en promedio, entre que una alerta se vuelve crítica y se atiende.",
+    formula: "Σ (atendida_en − activada_en) ÷ alertas atendidas",
+    indicadores: "Fechas de activación y atención",
+    fuente: "Alertas: ciclo de vida",
+    decision: "Comparar con el plazo de 24 h para ajustar turnos y avisos.",
+  },
+  "3.3": {
+    nombre: "Backlog crítico vencido", unidad: "alertas", tipo: "Leading", frecuencia: "Continua",
+    titulo: "Evolución diaria de las alertas críticas vencidas (> 48 h) en 15 días", alcance: "hoy", brechas: [0, 1],
+    meta: { op: "<=", valor: 0 },
+    descripcion: "Alertas críticas sin revisión con más de 48 h de antigüedad.",
+    formula: "críticas activas con antigüedad > 48 h",
+    indicadores: "Estado y antigüedad de la alerta",
+    fuente: "Alertas",
+    decision: "Abrir la entidad responsable de cada alerta vencida y atenderla hoy.",
+  },
+  "4.1": {
+    nombre: "Toneladas en condición segura", unidad: "%", tipo: "Lagging", frecuencia: "Diaria",
+    titulo: "Evolución diaria de las toneladas en condición segura en 15 días", alcance: "hoy", brechas: [5, 15],
+    meta: { op: ">=", valor: 95 },
+    descripcion: "Stock en silos con medición vigente y sin condición crítica. Un silo sin dato no cuenta como seguro.",
+    formula: "stock en silos sin condición crítica ÷ stock total × 100",
+    indicadores: "Stock por movimientos, temperatura de núcleo, humedad de grano, límites",
+    fuente: "Silos: movimientos y mediciones",
+    decision: "Ventilar, secar, trasladar o vender el grano comprometido.",
+  },
+  "4.2": {
+    nombre: "Toneladas bajo riesgo", unidad: "t", tipo: "Leading", frecuencia: "Diaria",
+    meta: null,
+    descripcion: "Stock actual en silos con condición crítica activa.",
+    formula: "Σ stock de silos con condición crítica",
+    indicadores: "Stock, temperatura, humedad",
+    fuente: "Silos",
+    decision: "Priorizar por toneladas expuestas, no por cantidad de silos.",
+  },
+  "4.3": {
+    nombre: "Utilización de capacidad", unidad: "%", tipo: "Lagging", frecuencia: "Diaria",
+    meta: null,
+    descripcion: "Ocupación de la capacidad instalada; da contexto a la exposición de cada silo.",
+    formula: "stock actual ÷ capacidad_tn × 100",
+    indicadores: "Stock y capacidad",
+    fuente: "Silos",
+    decision: "Planificar ingresos, traslados o ventas según el espacio disponible.",
+  },
+  "4.4": {
+    nombre: "Condiciones críticas alertadas el mismo día", unidad: "%", tipo: "Leading", frecuencia: "Diaria",
+    titulo: "Evolución de las condiciones críticas alertadas el mismo día en 15 días", alcance: "acumulado 15 días", brechas: [5, 20],
+    meta: { op: ">=", valor: 100 },
+    descripcion: "Episodios de temperatura crítica que generaron alerta en la misma jornada.",
+    formula: "episodios críticos con alerta el mismo día ÷ episodios críticos × 100",
+    indicadores: "Mediciones de temperatura, fecha de la alerta silo_temp",
+    fuente: "Silos: mediciones · Alertas: silo_temp",
+    decision: "Si falta una alerta, revisar la cadena de eventos Silos → Alertas.",
+  },
+  "5.1": {
+    nombre: "Cobertura comercial del stock", unidad: "%", tipo: "Lagging", frecuencia: "Diaria",
+    titulo: "Evolución diaria de la cobertura comercial del stock en 15 días", alcance: "hoy", brechas: [5, 20],
+    meta: { op: ">=", valor: 100 },
+    descripcion: "Toneladas que tienen todo lo necesario para decidir: cotización vigente e índice de venta.",
+    formula: "stock con cotización vigente e índice ÷ stock total × 100",
+    indicadores: "Stock, fecha de cotización, fecha del índice",
+    fuente: "Silos · Mercado",
+    decision: "Actualizar la cotización o recalcular el índice antes de decidir.",
+  },
+  "5.2": {
+    nombre: "Toneladas con señal de venta", unidad: "t", tipo: "Leading", frecuencia: "Diaria",
+    meta: null,
+    descripcion: "Volumen que merece revisión comercial (veredicto «sell»). No implica vender automáticamente.",
+    formula: "Σ stock de silos cuyo último veredicto es sell",
+    indicadores: "Stock e historial del índice de venta",
+    fuente: "Silos · Mercado: índice de venta",
+    decision: "Revisar la oportunidad de venta de esos silos.",
+  },
+  "5.3": {
+    nombre: "Valor de referencia del stock", unidad: "USD", tipo: "Lagging", frecuencia: "Con cada cotización",
+    meta: null,
+    descripcion: "Valor del grano almacenado a la última cotización de cada cultivo.",
+    formula: "Σ stock_tn × precio_usd_tn",
+    indicadores: "Stock y cotizaciones",
+    fuente: "Silos · Mercado",
+    decision: "Dimensionar el capital expuesto al riesgo de almacenamiento y de precio.",
+  },
+  "5.4": {
+    nombre: "Margen esperado por hectárea", unidad: "USD/ha", tipo: "Lagging", frecuencia: "Con cambios de precio o supuestos",
+    meta: null,
+    descripcion: "Margen calculado por Agrónoma para cada cultivo, con la fecha del precio usado.",
+    formula: "ingreso neto de retenciones − costos directos, fertilizante y comerciales",
+    indicadores: "Rinde, costos, retenciones, precio",
+    fuente: "Mercado: margen y supuestos",
+    decision: "Comparar cultivos y ver cómo cambian con precio o costos.",
+  },
+};
+
+export const HERRAMIENTA =
+  "Tablero estratégico de Agrónoma DSS, sobre las APIs REST a través del API Gateway.";
