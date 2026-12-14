@@ -17,6 +17,7 @@ Route::middleware('gateway')->group(function () {
         Route::put('/silos/{id}', [SiloController::class, 'update'])->middleware('admin');
         Route::delete('/silos/{id}', [SiloController::class, 'destroy'])->middleware('admin');
         Route::put('/silos/{id}/mediciones', [SiloController::class, 'mediciones']);
+        Route::get('/silos/{id}/mediciones', [SiloController::class, 'historialMediciones']);
         Route::get('/silos/{id}/stock', [SiloController::class, 'stock']);
         Route::get('/silos/{id}/movimientos', [MovimientoController::class, 'index']);
         Route::post('/silos/{id}/movimientos', [MovimientoController::class, 'store']);

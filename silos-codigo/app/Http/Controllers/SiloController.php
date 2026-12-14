@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Eventos\Evento;
 use App\Eventos\Outbox;
 use App\Excepciones\CampoNoDisponible;
+use App\Models\Medicion;
 use App\Models\Silo;
 use App\Servicios\StockSilo;
 use App\Servicios\ValidadorCultivo;
@@ -75,6 +76,38 @@ class SiloController extends Controller
     private function buscar(Request $request, int $id): Silo
     {
         return Silo::visiblesPara($request)->findOrFail($id); // otra cuenta/estancia → 404
+    }
+
+    /**
+     * GET /silos/{id}/mediciones?desde=YYYY-MM-DD&hasta=YYYY-MM-DD: historial de humedad y temperatura (orden ascendente).
+     * Sin parámetros: últimos 15 días. Rango máximo 92 días. Mismo aislamiento por cuenta/estancia que el resto (otro silo → 404).
+     */
+    public function historialMediciones(Request $request, int $id): JsonResponse
+    {
+        $silo = $this->buscar($request, $id);
+        $datos = $request->validate(['desde' => 'nullable|date_format:Y-m-d', 'hasta' => 'nullable|date_format:Y-m-d|after_or_equal:desde']);
+
+        $hasta = isset($datos['hasta']) ? Carbon::parse($datos['hasta'], 'UTC')->endOfDay() : now()->utc();
+        $desde = isset($datos['desde']) ? Carbon::parse($datos['desde'], 'UTC')->startOfDay() : $hasta->copy()->subDays(15);
+
+        if ($desde->diffInDays($hasta) > 92) {
+            return Respuesta::error('rango_excedido', 'El rango máximo es de 92 días', 422);
+        }
+
+        $filas = Medicion::where('silo_id', $silo->id)->whereBetween('medido_en', [$desde, $hasta])->orderBy('medido_en')->get();
+
+        return response()->json([
+            'silo_id' => $silo->id,
+            'desde' => $desde->toJSON(),
+            'hasta' => $hasta->toJSON(),
+            'temperatura_limite_c' => $silo->temperatura_limite_c,
+            'total' => $filas->count(),
+            'mediciones' => $filas->map(fn($m) => [
+                'medido_en' => $m->medido_en->toJSON(),
+                'humedad_grano_pct' => $m->humedad_grano_pct,
+                'temperatura_nucleo_c' => $m->temperatura_nucleo_c,
+            ])->values(),
+        ]);
     }
 
     /** DT-12: un silo dado de baja sigue consultable pero no admite modificaciones, mediciones ni movimientos. */
@@ -220,6 +253,13 @@ class SiloController extends Controller
             }
 
             $silo->update($datos + ['medido_en' => $medidoEnSilo]);
+            Medicion::create([
+                'silo_id' => $silo->id,
+                'usuario_id' => $actor,
+                'humedad_grano_pct' => $datos['humedad_grano_pct'],
+                'temperatura_nucleo_c' => $datos['temperatura_nucleo_c'],
+                'medido_en' => $medidoEnSilo,
+            ]);
 
             $outbox->registrar('silo.temperatura', Evento::crear('silo_temperatura', [
                 'silo_id' => $silo->id,
