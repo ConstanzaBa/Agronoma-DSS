@@ -1,0 +1,480 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tablero Estratégico de Desempeño Agroproductivo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg1:#071d0c; --bg2:#0b2910; --bg3:#10361a;
+  --c300:#a9c985; --c400:#79a84a; --c200:#d3e3c0;
+  --gold:#e8e4a0; --gold5:#c9c46a;
+  --panel:rgba(255,255,255,.05); --line:rgba(255,255,255,.12);
+  --ok:#0ca30c; --leve:#fab219; --medio:#ec835a; --crit:#d03b3b; --gris:#8a8f98; --azul:#0ea5e9;
+  --txt:#f3f7ee; --mut:#b4c7a3;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:#04140a;color:var(--txt);font-family:Inter,system-ui,sans-serif}
+#viewport{position:fixed;inset:0;display:grid;place-items:center}
+#stage{width:1280px;height:720px;position:relative;transform-origin:center center;overflow:hidden;
+  background:linear-gradient(135deg,var(--bg1),var(--bg2) 55%,var(--bg3));box-shadow:0 30px 80px rgba(0,0,0,.5)}
+.slide{position:absolute;inset:0;padding:60px 72px 64px;opacity:0;visibility:hidden;transition:opacity .5s ease,visibility .5s;display:flex;flex-direction:column}
+.slide.on{opacity:1;visibility:visible}
+.slide.prev{transform:translateX(-24px)}
+.slide{transform:translateX(24px);transition:opacity .5s ease,transform .6s cubic-bezier(.2,.8,.2,1),visibility .5s}
+.slide.on{transform:none}
+.kick{font:600 13px 'JetBrains Mono',monospace;letter-spacing:.18em;text-transform:uppercase;color:var(--c300)}
+h1,h2{font-family:'Barlow Condensed',Impact,sans-serif;text-transform:uppercase;line-height:.98;letter-spacing:.01em}
+h2{font-size:50px;margin:10px 0 6px;color:#fff}
+h2.sm{font-size:44px}
+h2 em{font-style:normal;color:var(--gold)}
+.lead{font-size:19px;color:var(--mut);max-width:900px;line-height:1.45}
+.mono{font-family:'JetBrains Mono',monospace}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:18px}
+.grow{flex:1;min-height:0}
+/* animación de entrada */
+.rv{opacity:0;transform:translateY(20px)}
+.on .rv{animation:rv .7s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i,0)*90ms + 150ms)}
+@keyframes rv{to{opacity:1;transform:none}}
+.rvx{opacity:0;transform:translateX(-26px)}
+.on .rvx{animation:rvx .7s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i,0)*110ms + 150ms)}
+@keyframes rvx{to{opacity:1;transform:none}}
+/* estados */
+.pill{display:inline-flex;align-items:center;gap:7px;padding:5px 12px 5px 9px;border-radius:999px;font-size:13px;font-weight:600;background:rgba(255,255,255,.08);border:1px solid var(--line);white-space:nowrap}
+.pill b{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;font-size:12px;color:#fff;font-weight:700}
+.est-ok b{background:var(--ok)} .est-leve b{background:var(--leve);color:#2b2000} .est-medio b{background:var(--medio)}
+.est-critico b{background:var(--crit)} .est-insuficiente b,.est-info b{background:var(--gris)} .est-desactualizado b{background:var(--azul)}
+.on .est-critico b{animation:pulse 1.8s infinite 1s}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(208,59,59,.7)}70%{box-shadow:0 0 0 10px rgba(208,59,59,0)}100%{box-shadow:0 0 0 0 rgba(208,59,59,0)}}
+/* tarjeta KPI */
+.kpis{display:grid;gap:18px;margin-top:22px}
+.kpi{padding:18px 20px;display:flex;flex-direction:column;gap:6px}
+.kpi h4{font-size:14.5px;font-weight:600;line-height:1.25;min-height:36px}
+.kpi .val{font:700 44px/1 Inter;letter-spacing:-.02em;margin-top:4px}
+.ap{display:flex;justify-content:space-between;gap:12px;font-size:14px;padding:9px 0;border-bottom:1px solid rgba(255,255,255,.08);line-height:1.3}
+.ap em{font:600 10px 'JetBrains Mono';font-style:normal;letter-spacing:.1em;color:var(--c300);display:block;margin-top:2px}
+.kpi .val small{font-size:20px;font-weight:500;color:var(--mut);margin-left:4px}
+.kpi .meta{font-size:13px;color:var(--mut)}
+.kpi .brecha{font-size:13px;font-weight:600}
+.bars{position:relative;height:84px;display:flex;align-items:flex-end;gap:3px;margin-top:8px;border-bottom:1px solid var(--line)}
+.bars .b{flex:1;height:100%;display:flex;align-items:flex-end}
+.bars .b i{display:block;width:100%;border-radius:3px 3px 0 0;transform:scaleY(0);transform-origin:bottom;transition:transform .8s cubic-bezier(.2,.8,.2,1);transition-delay:calc(var(--d)*45ms + 500ms)}
+.on .bars .b i{transform:scaleY(1)}
+.bars .goal{position:absolute;left:0;right:0;border-top:2px dashed rgba(255,255,255,.85);opacity:0;transition:opacity .6s 1.2s}
+.on .bars .goal{opacity:1}
+.bars .goal span{position:absolute;right:0;top:-18px;font:600 10px 'JetBrains Mono';color:#fff;background:rgba(0,0,0,.35);padding:1px 5px;border-radius:4px}
+.axis{display:flex;justify-content:space-between;font:400 10.5px 'JetBrains Mono';color:var(--mut)}
+.cmp{font-size:12.5px;color:var(--mut)}
+.days{font-size:13px;font-weight:600}
+.decision{margin-top:auto;padding:14px 20px;border-left:4px solid var(--gold);background:rgba(232,228,160,.07);border-radius:0 12px 12px 0;font-size:16px;line-height:1.4}
+.decision b{font:600 12px 'JetBrains Mono';letter-spacing:.14em;color:var(--gold);display:block;margin-bottom:3px}
+/* navegación */
+#bar{position:absolute;left:0;top:0;height:4px;background:linear-gradient(90deg,var(--c400),var(--gold));width:0;transition:width .5s ease;z-index:20}
+#count{position:absolute;right:28px;bottom:18px;font:400 12px 'JetBrains Mono';color:var(--mut);z-index:20}
+#badge{position:absolute;right:28px;top:20px;z-index:20;padding:7px 14px;border-radius:999px;font:600 12px 'JetBrains Mono';letter-spacing:.06em;text-transform:uppercase;border:1px solid}
+#badge.sim{color:#2b2000;background:#fab219;border-color:#fab219}
+#badge.real{color:#062a0c;background:#8fe07a;border-color:#8fe07a}
+.nav{position:absolute;top:0;bottom:0;width:18%;z-index:10;cursor:pointer;background:none;border:0}
+.nav.l{left:0}.nav.r{right:0}
+#tools{position:absolute;left:28px;bottom:14px;z-index:21;display:flex;gap:8px;opacity:.35;transition:opacity .3s}
+#tools:hover{opacity:1}
+#tools button{font:500 12px Inter;color:var(--txt);background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:8px;padding:6px 10px;cursor:pointer}
+#toast{position:absolute;left:50%;bottom:54px;transform:translate(-50%,20px);z-index:30;background:#0f1b2c;border:1px solid var(--line);padding:10px 18px;border-radius:10px;font-size:14px;opacity:0;transition:.4s;pointer-events:none;max-width:760px;text-align:center}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+#drop{position:absolute;inset:0;z-index:40;display:none;place-items:center;background:rgba(4,20,10,.85);font:700 36px 'Barlow Condensed';letter-spacing:.05em;text-transform:uppercase;color:var(--gold);border:3px dashed var(--gold)}
+#drop.show{display:grid}
+/* portada */
+.cover{justify-content:center}
+.cover h1{font-size:88px;margin:18px 0 14px;color:#fff;max-width:900px;position:relative;z-index:2}
+.cover .kick,.cover .sub,.cover .meta{position:relative;z-index:2}
+.cover h1 em{font-style:normal;color:var(--gold)}
+.cover .sub{font-size:22px;color:var(--mut);max-width:760px;line-height:1.4}
+.cover .meta{margin-top:34px;display:flex;gap:26px;font:400 14px 'JetBrains Mono';color:var(--c300)}
+.cover svg{position:absolute;right:-20px;bottom:30px;width:620px;opacity:.45;z-index:1}
+.draw{stroke-dasharray:1400;stroke-dashoffset:1400}
+.on .draw{animation:draw 2.6s .6s ease forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+.dot{opacity:0}.on .dot{animation:rv .5s 2.6s both}
+/* preguntas */
+.qs{display:flex;flex-direction:column;gap:12px;margin-top:26px}
+.q{display:flex;gap:20px;align-items:center;padding:14px 22px;font-size:21px}
+.q .n{font:700 40px 'Barlow Condensed';color:var(--gold);width:40px}
+.q .t{font:400 12px 'JetBrains Mono';letter-spacing:.1em;color:var(--c300);margin-left:auto;text-transform:uppercase;white-space:nowrap}
+/* cadena */
+.chain{display:flex;align-items:stretch;gap:0;margin-top:44px;position:relative}
+.node{flex:1;text-align:center;position:relative;padding:0 6px}
+.node .ic{width:76px;height:76px;margin:0 auto 14px;border-radius:50%;display:grid;place-items:center;font-size:30px;background:rgba(255,255,255,.06);border:2px solid var(--line);position:relative;z-index:2;transition:.5s}
+.on .node .ic{animation:lit .8s both;animation-delay:calc(var(--i)*420ms + 400ms)}
+@keyframes lit{0%{background:rgba(255,255,255,.06)}100%{background:rgba(143,224,122,.18);border-color:var(--c400);box-shadow:0 0 28px rgba(121,168,74,.45)}}
+.node h5{font-size:15px;font-weight:600;margin-bottom:4px}
+.node p{font-size:12.5px;color:var(--mut);line-height:1.35}
+.chain .rail{position:absolute;top:37px;left:7%;right:7%;height:3px;background:var(--line);z-index:1}
+.chain .rail i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--c400),var(--gold))}
+.on .chain .rail i{animation:rail 3.1s .4s ease forwards}
+@keyframes rail{to{width:100%}}
+.callout{margin-top:46px;padding:18px 26px;font-size:19px;line-height:1.45;border-left:4px solid var(--gold);border-radius:0 14px 14px 0;background:rgba(232,228,160,.07)}
+/* fuentes */
+.cols2{display:grid;grid-template-columns:1fr 1fr;gap:26px;margin-top:26px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.chip{padding:7px 13px;border-radius:999px;font-size:14px;border:1px solid var(--line);background:rgba(255,255,255,.05)}
+.chip.d{border-color:var(--gold5);color:var(--gold)}
+.grp{padding:20px 24px}.grp h5{font:600 12px 'JetBrains Mono';letter-spacing:.14em;text-transform:uppercase;color:var(--c300)}
+/* objetivos */
+.objs{display:flex;flex-direction:column;gap:9px;margin-top:16px}
+.obj{display:grid;grid-template-columns:270px 1fr 190px;gap:22px;align-items:center;padding:10px 22px}
+.obj .p{font:700 23px 'Barlow Condensed';text-transform:uppercase;line-height:1;color:var(--gold)}
+.obj .p small{display:block;font:400 11px 'JetBrains Mono';letter-spacing:.12em;color:var(--c300);margin-bottom:3px}
+.obj .s{font-size:14.5px;line-height:1.4;color:var(--c200)}
+/* anatomía */
+.anat{display:grid;grid-template-columns:400px 1fr;gap:34px;margin-top:20px;align-items:start}
+.anat .kpi{position:relative}
+.tag{position:absolute;left:-16px;width:28px;height:28px;border-radius:50%;background:var(--gold);color:#2b2000;display:grid;place-items:center;font-weight:700;font-size:14px;box-shadow:0 0 0 5px rgba(232,228,160,.2);z-index:3}
+.legend{display:flex;flex-direction:column;gap:10px}
+.legend .l{display:flex;gap:14px;align-items:flex-start;font-size:15.5px;line-height:1.4}
+.legend .l i{flex:none;width:28px;height:28px;border-radius:50%;background:var(--gold);color:#2b2000;display:grid;place-items:center;font:700 14px Inter;font-style:normal}
+.legend .l b{color:#fff}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{font:600 11px 'JetBrains Mono';letter-spacing:.1em;text-transform:uppercase;color:var(--c300);text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
+td{padding:10px;border-bottom:1px solid rgba(255,255,255,.07);vertical-align:top}
+.sev{margin-top:16px;padding:14px 18px}.sev h5{font:600 12px 'JetBrains Mono';letter-spacing:.14em;color:var(--c300);text-transform:uppercase;margin-bottom:8px}
+.sevrow{display:flex;gap:8px;flex-wrap:wrap}
+/* big stats */
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:26px}
+.stat{padding:22px 26px}.stat .v{font:700 64px/1 'Barlow Condensed';color:var(--gold)}.stat .k{font-size:15px;color:var(--mut);margin-top:6px;line-height:1.35}
+.rules{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:20px}
+.rule{padding:14px 20px;font-size:16px;line-height:1.4;display:flex;gap:12px}.rule span{color:var(--gold);font-weight:700}
+/* demo */
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:22px}
+.case{padding:20px 22px;display:flex;flex-direction:column;gap:8px}
+.case h5{font:600 12px 'JetBrains Mono';letter-spacing:.14em;text-transform:uppercase;color:var(--c300)}
+.case .nm{font-size:17px;font-weight:600;line-height:1.3}
+.case .big{font:700 38px/1 Inter}
+.path{display:flex;align-items:center;gap:0;margin-top:22px;flex-wrap:nowrap}
+.step{padding:10px 16px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.05);font-size:14.5px;font-weight:500;white-space:nowrap}
+.arrow{color:var(--gold);padding:0 8px;font-size:22px}
+/* arquitectura */
+.arch{display:flex;flex-direction:column;align-items:center;gap:0;margin-top:20px}
+.row{display:flex;gap:14px;justify-content:center}
+.box{padding:14px 20px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.06);text-align:center;font-size:14.5px;line-height:1.35}
+.box b{display:block;font-size:16px}.box small{color:var(--mut);font-size:12.5px}
+.box.hl{border-color:var(--gold5);background:rgba(232,228,160,.1)}
+.vline{width:2px;height:26px;background:linear-gradient(var(--c400),var(--gold));transform-origin:top;transform:scaleY(0)}
+.on .vline{animation:vl .5s both;animation-delay:calc(var(--i)*250ms + 300ms)}
+@keyframes vl{to{transform:scaleY(1)}}
+.newrow{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:20px}
+.newrow .panel{padding:14px 18px;font-size:14.5px;line-height:1.4}.newrow b{color:var(--gold);display:block;margin-bottom:3px}
+/* conclusiones */
+.two{display:grid;grid-template-columns:1fr 1fr;gap:22px;margin-top:20px}
+.col{padding:22px 26px}.col h3{font:700 30px 'Barlow Condensed';text-transform:uppercase;color:var(--gold);margin-bottom:10px}
+.col li{font-size:16px;line-height:1.45;margin:0 0 9px 18px;color:var(--c200)}
+.end{align-items:flex-start;justify-content:center}
+.end h2{font-size:130px;line-height:.9}
+@media (prefers-reduced-motion:reduce){.rv,.rvx{opacity:1;transform:none;animation:none!important}.bars .b i{transform:none;transition:none}.bars .goal{opacity:1}.draw{stroke-dashoffset:0;animation:none!important}.dot{opacity:1;animation:none!important}.chain .rail i{width:100%;animation:none!important}.vline{transform:none;animation:none!important}.node .ic{background:rgba(143,224,122,.18);border-color:var(--c400);animation:none!important}.slide{transition:opacity .2s}}
+</style>
+</head>
+<body>
+<div id="viewport">
+<div id="stage">
+  <div id="bar"></div>
+  <div id="badge" class="sim">Datos simulados</div>
+  <div id="deck"></div>
+  <button class="nav l" id="prev" aria-label="Diapositiva anterior"></button>
+  <button class="nav r" id="next" aria-label="Diapositiva siguiente"></button>
+  <div id="count"></div>
+  <div id="tools">
+    <button id="load" title="Cargar el resumen exportado desde el tablero (tecla D)">Cargar datos de la cuenta</button>
+    <button id="fs" title="Pantalla completa (tecla F)">Pantalla completa</button>
+  </div>
+  <div id="toast" role="status"></div>
+  <div id="drop">Soltá el archivo para cargar los datos</div>
+</div>
+</div>
+<input type="file" id="file" accept=".json,application/json" hidden>
+
+<script>
+/* ═════════ Configuración ═════════ */
+const PRESENTAN = "";                       // p. ej. "Integrantes: Nombre Apellido · Nombre Apellido" (se oculta si está vacío)
+const FECHA = "15 de diciembre de 2026";
+const DEMO = {"version":1,"origen":"simulado","generadoEn":"2026-12-14T01:03:03.688Z","periodo":{"desde":"2026-11-29","hasta":"2026-12-13","dias":15},"lecturas":{"total":1414,"simuladasIncluidas":0,"simuladasExcluidas":0},"objetivos":[{"id":"O1","perspectiva":"Calidad del dato","nombre":"Confiabilidad de la información","pregunta":"¿Los datos utilizados para decidir son suficientes y oportunos?","smart":"Durante 15 días, mantener ≥ 95 % de las lecturas esperadas y ≤ 5 % de sensores sin actividad por día.","kpis":["1.1","1.2"],"estado":"medio"},{"id":"O2","perspectiva":"Condición productiva","nombre":"Control hídrico","pregunta":"¿Qué lotes presentan mayor riesgo hídrico?","smart":"Al cierre de 15 días, ≥ 90 % de las jornadas-lote sin condición hídrica crítica sostenida sin atención.","kpis":["2.1"],"estado":"ok"},{"id":"O3","perspectiva":"Gestión de alertas","nombre":"Respuesta ante condiciones críticas","pregunta":"¿Qué condiciones críticas todavía requieren intervención?","smart":"Durante 15 días, ≥ 90 % de alertas críticas atendidas en 24 h y ninguna abierta por más de 48 h.","kpis":["3.1","3.2","3.3"],"estado":"medio"},{"id":"O4","perspectiva":"Almacenamiento","nombre":"Riesgo de almacenamiento","pregunta":"¿Cuánto producto almacenado está expuesto a riesgo?","smart":"Durante 15 días, ≥ 95 % de las toneladas sin condición crítica y toda condición crítica visible el mismo día.","kpis":["4.1","4.4"],"estado":"critico"},{"id":"O5","perspectiva":"Resultado económico y comercial","nombre":"Cobertura para la decisión comercial","pregunta":"¿Qué stock presenta condiciones u oportunidades de venta?","smart":"Al cierre de 15 días, 100 % del stock con cotización vigente e índice de venta calculado.","kpis":["5.1"],"estado":"desactualizado"}],"kpis":[{"id":"1.1","nombre":"Cobertura de telemetría","titulo":"Evolución diaria de la cobertura de telemetría en 15 días","unidad":"%","tipo":"Leading","frecuencia":"Diaria","alcance":"acumulado 15 días","meta":{"op":">=","valor":95},"brechas":[5,15],"formula":"franjas con lectura válida ÷ franjas esperadas × 100","fuente":"Campo: dispositivos y lecturas de sensores","decision":"Si cae, identificar dispositivo y lote antes de interpretar los KPI que dependen de esa telemetría.","valor":98.65546218487395,"serie":[{"dia":"2026-11-29","valor":100},{"dia":"2026-11-30","valor":100},{"dia":"2026-12-01","valor":100},{"dia":"2026-12-02","valor":100},{"dia":"2026-12-03","valor":100},{"dia":"2026-12-04","valor":100},{"dia":"2026-12-05","valor":100},{"dia":"2026-12-06","valor":100},{"dia":"2026-12-07","valor":97.5},{"dia":"2026-12-08","valor":95},{"dia":"2026-12-09","valor":100},{"dia":"2026-12-10","valor":100},{"dia":"2026-12-11","valor":100},{"dia":"2026-12-12","valor":96.25},{"dia":"2026-12-13","valor":90}],"tendencia":{"primera":100,"segunda":97.34375,"delta":-2.65625,"vsAyer":-6.25},"estado":"ok"},{"id":"1.2","nombre":"Sensores sin actividad","titulo":"Evolución diaria de los sensores sin actividad en 15 días","unidad":"%","tipo":"Leading","frecuencia":"Diaria","alcance":"hoy","meta":{"op":"<=","valor":5},"brechas":[3,10],"formula":"sensores sin lectura en el intervalo ÷ sensores activos × 100","fuente":"Campo: dispositivos, última conexión y lecturas","decision":"Revisar los sensores afectados y marcar incompleta la evaluación de sus lotes.","valor":10,"serie":[{"dia":"2026-11-29","valor":0,"afectados":0},{"dia":"2026-11-30","valor":0,"afectados":0},{"dia":"2026-12-01","valor":0,"afectados":0},{"dia":"2026-12-02","valor":0,"afectados":0},{"dia":"2026-12-03","valor":0,"afectados":0},{"dia":"2026-12-04","valor":0,"afectados":0},{"dia":"2026-12-05","valor":0,"afectados":0},{"dia":"2026-12-06","valor":0,"afectados":0},{"dia":"2026-12-07","valor":10,"afectados":1},{"dia":"2026-12-08","valor":0,"afectados":0},{"dia":"2026-12-09","valor":0,"afectados":0},{"dia":"2026-12-10","valor":0,"afectados":0},{"dia":"2026-12-11","valor":0,"afectados":0},{"dia":"2026-12-12","valor":10,"afectados":1},{"dia":"2026-12-13","valor":10,"afectados":1}],"tendencia":{"primera":0,"segunda":3.75,"delta":3.75,"vsAyer":0},"estado":"medio"},{"id":"1.3","nombre":"Latencia de telemetría (P95)","titulo":null,"unidad":"min","tipo":"Leading","frecuencia":"Diaria","alcance":null,"meta":null,"brechas":null,"formula":"percentil 95 de (recibido_en − medido_en)","fuente":"Campo: lecturas de sensores","decision":"Si crece, revisar la conectividad del campo antes de confiar en el «estado actual».","valor":2.42606572265625,"serie":[{"dia":"2026-11-29","valor":2.3916599161783854,"mediana":1.2628802571614584,"maximo":46.30133692220052},{"dia":"2026-11-30","valor":2.3881423828125,"mediana":1.5280381998697916,"maximo":2.419297843424479},{"dia":"2026-12-01","valor":2.4595650390625,"mediana":1.5961459228515624,"maximo":55.566292944335935},{"dia":"2026-12-02","valor":2.3218123006184896,"mediana":1.4349893391927084,"maximo":64.48152705078125},{"dia":"2026-12-03","valor":2.430404581705729,"mediana":1.391525537109375,"maximo":55.49816406656901},{"dia":"2026-12-04","valor":2.4150479410807293,"mediana":1.4546683471679687,"maximo":56.55514436442057},{"dia":"2026-12-05","valor":2.351968709309896,"mediana":1.6036810302734374,"maximo":2.4920260294596353},{"dia":"2026-12-06","valor":2.41777880859375,"mediana":1.5612359619140626,"maximo":2.485835127766927},{"dia":"2026-12-07","valor":2.3975308756510416,"mediana":1.4769311848958333,"maximo":66.78721727294922},{"dia":"2026-12-08","valor":2.413324279785156,"mediana":1.5466286580403645,"maximo":61.066267122395836},{"dia":"2026-12-09","valor":2.438223555501302,"mediana":1.469263720703125,"maximo":260},{"dia":"2026-12-10","valor":2.4201878824869794,"mediana":1.426726826985677,"maximo":62.01275733235677},{"dia":"2026-12-11","valor":2.3933180501302083,"mediana":1.4277958862304687,"maximo":70.93229938557943},{"dia":"2026-12-12","valor":2.4192791097005206,"mediana":1.5526048583984375,"maximo":52.34888241373698},{"dia":"2026-12-13","valor":2.4914978759765627,"mediana":1.6258701334635417,"maximo":46.03635472005208}],"tendencia":{"primera":2.3940858386811756,"segunda":2.4238925547281904,"delta":0.029806716047014792,"vsAyer":0.07221876627604207},"estado":"info"},{"id":"2.1","nombre":"Jornadas-lote sin condición crítica sostenida","titulo":"Evolución de las jornadas-lote sin condición crítica sostenida en 15 días","unidad":"%","tipo":"Lagging","frecuencia":"Diaria, acumulada 15 días","alcance":"acumulado 15 días","meta":{"op":">=","valor":90},"brechas":[5,15],"formula":"jornadas-lote cumplidas ÷ jornadas-lote evaluables × 100","fuente":"Campo: lecturas · Alertas: tipo moisture","decision":"Intervenir (riego o revisión) primero en el lote que explica más jornadas incumplidas.","valor":95,"serie":[{"dia":"2026-11-29","valor":100},{"dia":"2026-11-30","valor":100},{"dia":"2026-12-01","valor":100},{"dia":"2026-12-02","valor":100},{"dia":"2026-12-03","valor":100},{"dia":"2026-12-04","valor":100},{"dia":"2026-12-05","valor":100},{"dia":"2026-12-06","valor":100},{"dia":"2026-12-07","valor":100},{"dia":"2026-12-08","valor":100},{"dia":"2026-12-09","valor":100},{"dia":"2026-12-10","valor":100},{"dia":"2026-12-11","valor":75},{"dia":"2026-12-12","valor":75},{"dia":"2026-12-13","valor":75}],"tendencia":{"primera":100,"segunda":90.625,"delta":-9.375,"vsAyer":0},"estado":"ok"},{"id":"2.2","nombre":"Horas bajo umbral crítico","titulo":null,"unidad":"h","tipo":"Leading","frecuencia":"Diaria y acumulada","alcance":null,"meta":null,"brechas":null,"formula":"Σ duración de los intervalos con humedad < 15 % (por lote)","fuente":"Campo: lecturas","decision":"Priorizar el lote con mayor exposición, comprobando antes la calidad del dato y la lluvia.","valor":101.55102444444444,"serie":[{"dia":"2026-11-29","valor":0},{"dia":"2026-11-30","valor":0},{"dia":"2026-12-01","valor":0},{"dia":"2026-12-02","valor":0},{"dia":"2026-12-03","valor":19.5},{"dia":"2026-12-04","valor":22.5},{"dia":"2026-12-05","valor":0},{"dia":"2026-12-06","valor":0},{"dia":"2026-12-07","valor":0},{"dia":"2026-12-08","valor":0},{"dia":"2026-12-09","valor":0},{"dia":"2026-12-10","valor":0},{"dia":"2026-12-11","valor":13.5},{"dia":"2026-12-12","valor":24},{"dia":"2026-12-13","valor":22.051024444444444}],"tendencia":{"primera":6,"segunda":7.4438780555555555,"delta":1.4438780555555555,"vsAyer":-1.9489755555555561},"estado":"info"},{"id":"2.3","nombre":"Recurrencia hídrica","titulo":null,"unidad":"eventos","tipo":"Lagging","frecuencia":"Acumulada 15 días","alcance":null,"meta":null,"brechas":null,"formula":"cantidad de alertas moisture y no_rain en el período","fuente":"Alertas","decision":"Distinguir un episodio aislado de un problema repetitivo del lote.","valor":8,"serie":[],"tendencia":{"primera":null,"segunda":null,"delta":null,"vsAyer":null},"estado":"info"},{"id":"3.1","nombre":"Alertas críticas atendidas en 24 h","titulo":"Evolución de las alertas críticas atendidas en 24 h durante 15 días","unidad":"%","tipo":"Lagging","frecuencia":"Diaria y acumulada","alcance":"acumulado 15 días","meta":{"op":">=","valor":90},"brechas":[5,15],"formula":"críticas atendidas en ≤ 24 h ÷ críticas evaluables × 100","fuente":"Alertas: ciclo de vida","decision":"Si baja, asignar responsable de guardia y revisar el canal de aviso.","valor":75,"serie":[{"dia":"2026-11-29","valor":null},{"dia":"2026-11-30","valor":null},{"dia":"2026-12-01","valor":100},{"dia":"2026-12-02","valor":100},{"dia":"2026-12-03","valor":100},{"dia":"2026-12-04","valor":100},{"dia":"2026-12-05","valor":100},{"dia":"2026-12-06","valor":100},{"dia":"2026-12-07","valor":80},{"dia":"2026-12-08","valor":80},{"dia":"2026-12-09","valor":83.33333333333334},{"dia":"2026-12-10","valor":83.33333333333334},{"dia":"2026-12-11","valor":83.33333333333334},{"dia":"2026-12-12","valor":71.42857142857143},{"dia":"2026-12-13","valor":75}],"tendencia":{"primera":100,"segunda":82.05357142857144,"delta":-17.946428571428555,"vsAyer":3.5714285714285694},"estado":"medio"},{"id":"3.2","nombre":"Tiempo medio de atención","titulo":"Evolución del tiempo medio de atención de alertas críticas en 15 días","unidad":"h","tipo":"Lagging","frecuencia":"Diaria y acumulada","alcance":"acumulado 15 días","meta":{"op":"<=","valor":24},"brechas":[6,24],"formula":"Σ (atendida_en − activada_en) ÷ alertas atendidas","fuente":"Alertas: ciclo de vida","decision":"Comparar con el plazo de 24 h para ajustar turnos y avisos.","valor":10.857142857142858,"serie":[{"dia":"2026-11-29","valor":null},{"dia":"2026-11-30","valor":null},{"dia":"2026-12-01","valor":4},{"dia":"2026-12-02","valor":7},{"dia":"2026-12-03","valor":7.666666666666667},{"dia":"2026-12-04","valor":7.25},{"dia":"2026-12-05","valor":7.25},{"dia":"2026-12-06","valor":7.25},{"dia":"2026-12-07","valor":11.8},{"dia":"2026-12-08","valor":11.8},{"dia":"2026-12-09","valor":11.166666666666666},{"dia":"2026-12-10","valor":11.166666666666666},{"dia":"2026-12-11","valor":11.166666666666666},{"dia":"2026-12-12","valor":11.166666666666666},{"dia":"2026-12-13","valor":10.857142857142858}],"tendencia":{"primera":6.633333333333335,"segunda":10.79672619047619,"delta":4.163392857142856,"vsAyer":-0.3095238095238084},"estado":"ok"},{"id":"3.3","nombre":"Backlog crítico vencido","titulo":"Evolución diaria de las alertas críticas vencidas (> 48 h) en 15 días","unidad":"alertas","tipo":"Leading","frecuencia":"Continua","alcance":"hoy","meta":{"op":"<=","valor":0},"brechas":[0,1],"formula":"críticas activas con antigüedad > 48 h","fuente":"Alertas","decision":"Abrir la entidad responsable de cada alerta vencida y atenderla hoy.","valor":1,"serie":[{"dia":"2026-11-29","valor":0},{"dia":"2026-11-30","valor":0},{"dia":"2026-12-01","valor":0},{"dia":"2026-12-02","valor":0},{"dia":"2026-12-03","valor":0},{"dia":"2026-12-04","valor":0},{"dia":"2026-12-05","valor":0},{"dia":"2026-12-06","valor":0},{"dia":"2026-12-07","valor":0},{"dia":"2026-12-08","valor":0},{"dia":"2026-12-09","valor":0},{"dia":"2026-12-10","valor":0},{"dia":"2026-12-11","valor":0},{"dia":"2026-12-12","valor":0},{"dia":"2026-12-13","valor":1}],"tendencia":{"primera":0,"segunda":0.125,"delta":0.125,"vsAyer":1},"estado":"medio"},{"id":"4.1","nombre":"Toneladas en condición segura","titulo":"Evolución diaria de las toneladas en condición segura en 15 días","unidad":"%","tipo":"Lagging","frecuencia":"Diaria","alcance":"hoy","meta":{"op":">=","valor":95},"brechas":[5,15],"formula":"stock en silos sin condición crítica ÷ stock total × 100","fuente":"Silos: movimientos y mediciones","decision":"Ventilar, secar, trasladar o vender el grano comprometido.","valor":47.16981132075472,"serie":[{"dia":"2026-11-29","valor":100},{"dia":"2026-11-30","valor":100},{"dia":"2026-12-01","valor":100},{"dia":"2026-12-02","valor":100},{"dia":"2026-12-03","valor":78.21782178217822},{"dia":"2026-12-04","valor":80.18018018018019},{"dia":"2026-12-05","valor":100},{"dia":"2026-12-06","valor":100},{"dia":"2026-12-07","valor":100},{"dia":"2026-12-08","valor":100},{"dia":"2026-12-09","valor":100},{"dia":"2026-12-10","valor":85.84905660377359},{"dia":"2026-12-11","valor":85.84905660377359},{"dia":"2026-12-12","valor":47.16981132075472},{"dia":"2026-12-13","valor":47.16981132075472}],"tendencia":{"primera":94.05685742319406,"segunda":83.25471698113208,"delta":-10.802140442061983,"vsAyer":0},"estado":"critico"},{"id":"4.2","nombre":"Toneladas bajo riesgo","titulo":null,"unidad":"t","tipo":"Leading","frecuencia":"Diaria","alcance":null,"meta":null,"brechas":null,"formula":"Σ stock de silos con condición crítica","fuente":"Silos","decision":"Priorizar por toneladas expuestas, no por cantidad de silos.","valor":410,"serie":[{"dia":"2026-11-29","valor":0},{"dia":"2026-11-30","valor":0},{"dia":"2026-12-01","valor":0},{"dia":"2026-12-02","valor":0},{"dia":"2026-12-03","valor":220},{"dia":"2026-12-04","valor":220},{"dia":"2026-12-05","valor":0},{"dia":"2026-12-06","valor":0},{"dia":"2026-12-07","valor":0},{"dia":"2026-12-08","valor":0},{"dia":"2026-12-09","valor":0},{"dia":"2026-12-10","valor":0},{"dia":"2026-12-11","valor":0},{"dia":"2026-12-12","valor":410},{"dia":"2026-12-13","valor":410}],"tendencia":{"primera":62.857142857142854,"segunda":102.5,"delta":39.642857142857146,"vsAyer":0},"estado":"info"},{"id":"4.3","nombre":"Utilización de capacidad","titulo":null,"unidad":"%","tipo":"Lagging","frecuencia":"Diaria","alcance":null,"meta":null,"brechas":null,"formula":"stock actual ÷ capacidad_tn × 100","fuente":"Silos","decision":"Planificar ingresos, traslados o ventas según el espacio disponible.","valor":58.88888888888889,"serie":[{"dia":"2026-11-29","valor":56.111111111111114},{"dia":"2026-11-30","valor":56.111111111111114},{"dia":"2026-12-01","valor":56.111111111111114},{"dia":"2026-12-02","valor":56.111111111111114},{"dia":"2026-12-03","valor":56.111111111111114},{"dia":"2026-12-04","valor":61.66666666666667},{"dia":"2026-12-05","valor":61.66666666666667},{"dia":"2026-12-06","valor":61.66666666666667},{"dia":"2026-12-07","valor":59.44444444444444},{"dia":"2026-12-08","valor":61.111111111111114},{"dia":"2026-12-09","valor":61.111111111111114},{"dia":"2026-12-10","valor":58.88888888888889},{"dia":"2026-12-11","valor":58.88888888888889},{"dia":"2026-12-12","valor":58.88888888888889},{"dia":"2026-12-13","valor":58.88888888888889}],"tendencia":{"primera":57.6984126984127,"segunda":59.86111111111112,"delta":2.1626984126984183,"vsAyer":0},"estado":"info"},{"id":"4.4","nombre":"Condiciones críticas alertadas el mismo día","titulo":"Evolución de las condiciones críticas alertadas el mismo día en 15 días","unidad":"%","tipo":"Leading","frecuencia":"Diaria","alcance":"acumulado 15 días","meta":{"op":">=","valor":100},"brechas":[5,20],"formula":"episodios críticos con alerta el mismo día ÷ episodios críticos × 100","fuente":"Silos: mediciones · Alertas: silo_temp","decision":"Si falta una alerta, revisar la cadena de eventos Silos → Alertas.","valor":100,"serie":[{"dia":"2026-11-29","valor":100},{"dia":"2026-11-30","valor":100},{"dia":"2026-12-01","valor":100},{"dia":"2026-12-02","valor":100},{"dia":"2026-12-03","valor":100},{"dia":"2026-12-04","valor":100},{"dia":"2026-12-05","valor":100},{"dia":"2026-12-06","valor":100},{"dia":"2026-12-07","valor":100},{"dia":"2026-12-08","valor":100},{"dia":"2026-12-09","valor":100},{"dia":"2026-12-10","valor":100},{"dia":"2026-12-11","valor":100},{"dia":"2026-12-12","valor":100},{"dia":"2026-12-13","valor":100}],"tendencia":{"primera":100,"segunda":100,"delta":0,"vsAyer":0},"estado":"ok"},{"id":"5.1","nombre":"Cobertura comercial del stock","titulo":"Evolución diaria de la cobertura comercial del stock en 15 días","unidad":"%","tipo":"Lagging","frecuencia":"Diaria","alcance":"hoy","meta":{"op":">=","valor":100},"brechas":[5,20],"formula":"stock con cotización vigente e índice ÷ stock total × 100","fuente":"Silos · Mercado","decision":"Actualizar la cotización o recalcular el índice antes de decidir.","valor":83.01886792452831,"serie":[{"dia":"2026-11-29","valor":100},{"dia":"2026-11-30","valor":100},{"dia":"2026-12-01","valor":100},{"dia":"2026-12-02","valor":100},{"dia":"2026-12-03","valor":100},{"dia":"2026-12-04","valor":100},{"dia":"2026-12-05","valor":100},{"dia":"2026-12-06","valor":100},{"dia":"2026-12-07","valor":100},{"dia":"2026-12-08","valor":100},{"dia":"2026-12-09","valor":100},{"dia":"2026-12-10","valor":83.01886792452831},{"dia":"2026-12-11","valor":83.01886792452831},{"dia":"2026-12-12","valor":83.01886792452831},{"dia":"2026-12-13","valor":83.01886792452831}],"tendencia":{"primera":100,"segunda":91.50943396226415,"delta":-8.490566037735846,"vsAyer":0},"estado":"desactualizado"},{"id":"5.2","nombre":"Toneladas con señal de venta","titulo":null,"unidad":"t","tipo":"Leading","frecuencia":"Diaria","alcance":null,"meta":null,"brechas":null,"formula":"Σ stock de silos cuyo último veredicto es sell","fuente":"Silos · Mercado: índice de venta","decision":"Revisar la oportunidad de venta de esos silos.","valor":320,"serie":[{"dia":"2026-11-29","valor":260},{"dia":"2026-11-30","valor":260},{"dia":"2026-12-01","valor":260},{"dia":"2026-12-02","valor":260},{"dia":"2026-12-03","valor":260},{"dia":"2026-12-04","valor":360},{"dia":"2026-12-05","valor":360},{"dia":"2026-12-06","valor":360},{"dia":"2026-12-07","valor":360},{"dia":"2026-12-08","valor":360},{"dia":"2026-12-09","valor":360},{"dia":"2026-12-10","valor":320},{"dia":"2026-12-11","valor":320},{"dia":"2026-12-12","valor":320},{"dia":"2026-12-13","valor":320}],"tendencia":{"primera":288.57142857142856,"segunda":340,"delta":51.428571428571445,"vsAyer":0},"estado":"info"},{"id":"5.3","nombre":"Valor de referencia del stock","titulo":null,"unidad":"USD","tipo":"Lagging","frecuencia":"Con cada cotización","alcance":null,"meta":null,"brechas":null,"formula":"Σ stock_tn × precio_usd_tn","fuente":"Silos · Mercado","decision":"Dimensionar el capital expuesto al riesgo de almacenamiento y de precio.","valor":272790,"serie":[{"dia":"2026-11-29","valor":254860},{"dia":"2026-11-30","valor":254121},{"dia":"2026-12-01","valor":255184},{"dia":"2026-12-02","valor":254545},{"dia":"2026-12-03","valor":254831},{"dia":"2026-12-04","valor":286767},{"dia":"2026-12-05","valor":289527},{"dia":"2026-12-06","valor":288646},{"dia":"2026-12-07","valor":278030},{"dia":"2026-12-08","valor":285988},{"dia":"2026-12-09","valor":284044},{"dia":"2026-12-10","valor":273375},{"dia":"2026-12-11","valor":273399},{"dia":"2026-12-12","valor":272790},{"dia":"2026-12-13","valor":272790}],"tendencia":{"primera":264262.14285714284,"segunda":278632.75,"delta":14370.60714285716,"vsAyer":0},"estado":"info"},{"id":"5.4","nombre":"Margen esperado por hectárea","titulo":null,"unidad":"USD/ha","tipo":"Lagging","frecuencia":"Con cambios de precio o supuestos","alcance":null,"meta":null,"brechas":null,"formula":"ingreso neto de retenciones − costos directos, fertilizante y comerciales","fuente":"Mercado: margen y supuestos","decision":"Comparar cultivos y ver cómo cambian con precio o costos.","valor":198,"serie":[],"tendencia":{"primera":null,"segunda":null,"delta":null,"vsAyer":null},"estado":"info"}],"prioridad":[{"tipo":"lote","id":4,"nombre":"Lote 4 · Bajo","calidad":"Parcial","condicion":"Crítica","exposicion":"60 h críticas","magnitud":59.551024444444444,"alertas":2,"criticas":1,"vencidas":1,"prioridad":"Alta","accion":"Atender hoy la alerta vencida y verificar riego en el lote."},{"tipo":"silo","id":2,"nombre":"Silo Maíz 2","calidad":"Suficiente","condicion":"Crítica","exposicion":"410 t","magnitud":410,"alertas":0,"criticas":0,"vencidas":0,"prioridad":"Alta","accion":"Ventilar o secar; evaluar traslado o venta del grano."},{"tipo":"silo","id":4,"nombre":"Silobolsa Soja 4","calidad":"Desactualizada","condicion":"No determinable","exposicion":"150 t","magnitud":150,"alertas":0,"criticas":0,"vencidas":0,"prioridad":"Revisar datos","accion":"Medir temperatura y humedad hoy."},{"tipo":"lote","id":5,"nombre":"Lote 5 · Reserva","calidad":"Sin monitoreo","condicion":"No determinable","exposicion":"0 h críticas","magnitud":0,"alertas":0,"criticas":0,"vencidas":0,"prioridad":"Revisar datos","accion":"Instalar o activar un sensor: hoy no se puede evaluar."},{"tipo":"silo","id":3,"nombre":"Silo Trigo 3","calidad":"Suficiente","condicion":"En riesgo","exposicion":"180 t","magnitud":180,"alertas":0,"criticas":0,"vencidas":0,"prioridad":"Media","accion":"Repetir la medición en 24 h."},{"tipo":"lote","id":2,"nombre":"Lote 2 · Loma","calidad":"Suficiente","condicion":"En riesgo","exposicion":"0 h críticas","magnitud":0,"alertas":1,"criticas":0,"vencidas":0,"prioridad":"Media","accion":"Vigilar la tendencia de humedad."},{"tipo":"silo","id":1,"nombre":"Silo Soja 1","calidad":"Suficiente","condicion":"Normal","exposicion":"320 t","magnitud":320,"alertas":0,"criticas":0,"vencidas":0,"prioridad":"Normal","accion":"Sin acción."},{"tipo":"lote","id":3,"nombre":"Lote 3 · Cañada","calidad":"Suficiente","condicion":"Normal","exposicion":"42 h críticas","magnitud":42,"alertas":0,"criticas":0,"vencidas":0,"prioridad":"Normal","accion":"Sin acción."},{"tipo":"lote","id":1,"nombre":"Lote 1 · Norte","calidad":"Suficiente","condicion":"Normal","exposicion":"0 h críticas","magnitud":0,"alertas":0,"criticas":0,"vencidas":0,"prioridad":"Normal","accion":"Sin acción."}]};               // respaldo: escenario simulado (siempre rotulado como tal)
+
+/* ═════════ Utilidades ═════════ */
+const ESTADOS = {
+  ok:{t:"Cumple la meta",i:"✔"}, leve:{t:"No cumple · leve",i:"▲"}, medio:{t:"No cumple · medio",i:"!"},
+  critico:{t:"No cumple · crítico",i:"✖"}, insuficiente:{t:"Datos insuficientes",i:"?"},
+  desactualizado:{t:"Desactualizado",i:"◷"}, info:{t:"Informativo",i:"i"}
+};
+const COLOR = {ok:"#0ca30c",leve:"#fab219",medio:"#ec835a",critico:"#d03b3b",insuficiente:"#8a8f98",desactualizado:"#0ea5e9",info:"#8a8f98"};
+const PESO = {ok:0,leve:1,desactualizado:2,insuficiente:3,medio:4,critico:5,info:-1};
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const nf = (v,d=1) => v==null||Number.isNaN(v) ? "—" : Number(v).toLocaleString("es-AR",{minimumFractionDigits:Number.isInteger(v)?0:d,maximumFractionDigits:d});
+const dia = c => c ? c.slice(8,10)+"/"+c.slice(5,7) : "";
+const pill = e => `<span class="pill est-${e}"><b>${ESTADOS[e]?.i ?? "?"}</b>${esc(ESTADOS[e]?.t ?? e)}</span>`;
+
+function brecha(v,m){const d=m.op===">="?m.valor-v:v-m.valor;return d>1e-9?d:0}
+function evaluar(v,m,br=[5,15]){
+  if(v==null||Number.isNaN(v)) return "insuficiente";
+  if(!m) return "info";
+  const d=brecha(v,m); if(d===0) return "ok";
+  return d<=br[0]+1e-9?"leve":d<=br[1]+1e-9?"medio":"critico";
+}
+function brechaTexto(k){
+  if(!k.meta||k.valor==null) return "No se puede comparar con la meta";
+  const d=k.meta.op===">="?k.meta.valor-k.valor:k.valor-k.meta.valor;
+  if(d<=1e-9) return "Meta cumplida";
+  const u=k.unidad==="%"?"puntos":(d===1&&k.unidad==="alertas"?"alerta":k.unidad);
+  const verbo=k.meta.op===">="?(d===1?"Falta":"Faltan"):(d===1?"Sobra":"Sobran");
+  return `${verbo} ${nf(d)} ${u} para la meta`;
+}
+const metaTexto = k => k.meta ? `Meta ${k.meta.op==="<="?"≤":"≥"} ${nf(k.meta.valor)}${k.unidad==="%"?" %":" "+k.unidad}` : "Sin meta propia";
+function comparacion(k){
+  const t=k.tendencia; if(!k.meta) return "Indicador de apoyo: sin meta propia";
+  if(!t||t.delta==null) return "Sin historia suficiente para comparar";
+  const s=Math.abs(t.delta)<.05?"estable":(t.delta>0)===(k.meta.op===">=")?"mejora":"empeora";
+  return `1.ª → 2.ª mitad: ${nf(t.primera)} → ${nf(t.segunda)} (${s})`;
+}
+function bars(k){
+  const serie=k.serie||[]; if(!k.meta||!serie.length) return "";
+  const max=Math.max(k.meta.valor,...serie.map(p=>p.valor??0))||1;
+  const alto=v=>Math.max(3,v/max*100);
+  const con=serie.filter(p=>p.valor!=null), ok=con.filter(p=>evaluar(p.valor,k.meta,k.brechas)==="ok").length;
+  const b=serie.map((p,i)=>`<div class="b" title="${dia(p.dia)}: ${nf(p.valor)}"><i style="--d:${i};height:${p.valor==null?3:alto(p.valor)}%;background:${COLOR[evaluar(p.valor,k.meta,k.brechas)]}"></i></div>`).join("");
+  return `<div class="bars">${b}<div class="goal" style="bottom:${alto(k.meta.valor)}%"><span>meta</span></div></div>
+    <div class="axis"><span>${dia(serie[0].dia)}</span><span>${dia(serie.at(-1).dia)}</span></div>
+    <div class="days">Días en meta: ${ok} de ${con.length} con dato</div>`;
+}
+function valorHtml(k){
+  if(k.valor==null) return `<div class="val" style="color:var(--gris)">Sin datos</div>`;
+  const dec=Number.isInteger(k.valor)?0:1, u=k.unidad==="%"?" %":(k.unidad==="alertas"&&k.valor===1?" alerta":" "+k.unidad);
+  return `<div class="val"><span data-count="${k.valor}" data-dec="${dec}">${nf(k.valor)}</span><small>${esc(u.trim())}</small></div>`;
+}
+function kpiCard(k,i=0,tags=false){
+  const t=(n,top)=>tags?`<span class="tag" style="top:${top}px">${n}</span>`:"";
+  return `<div class="panel kpi rv" style="--i:${i}">
+    ${t(1,14)}<h4>${esc(k.id)} · ${esc(k.titulo||k.nombre)}</h4>
+    <div>${t(2,52)}${pill(k.estado)}${k.tipo?` <span class="mono" style="font-size:10.5px;letter-spacing:.12em;color:var(--c300);margin-left:6px;text-transform:uppercase">${esc(k.tipo)}</span>`:""}</div>
+    ${valorHtml(k)}
+    <div class="meta">${tags?t(3,150):""}${esc(k.alcance||"")}${k.alcance?" · ":""}${esc(metaTexto(k))}</div>
+    ${k.meta?`<div class="brecha">${esc(brechaTexto(k))}</div>`:""}
+    ${tags?t(4,226):""}${bars(k)}
+    ${tags?t(5,0).replace("top:0px","top:auto;bottom:12px"):""}<div class="cmp">${esc(comparacion(k))}</div>
+  </div>`;
+}
+
+/* ═════════ Datos ═════════ */
+let D = DEMO;
+const kp = id => D.kpis.find(k=>k.id===id);
+const esReal = () => D.origen==="cuenta";
+
+/* ═════════ Diapositivas ═════════ */
+const wrap = (cls,html) => `<section class="slide ${cls||""}">${html}</section>`;
+const head = (kick,title) => `<div class="kick rv">${kick}</div><h2 class="rv" style="--i:1">${title}</h2>`;
+
+function slidePortada(){
+  return wrap("cover",`
+    <div class="kick rv">Trabajo práctico final · INFI</div>
+    <h1 class="rv" style="--i:1">Tablero <em>estratégico</em> de desempeño agroproductivo</h1>
+    <p class="sub rv" style="--i:2">Objetivos, KPI y metas para decidir sobre sensores, lotes, silos, alertas y mercado, aplicados a Agrónoma DSS.</p>
+    <div class="meta rv" style="--i:3"><span>Sector: Automatización</span><span>${FECHA}</span>${PRESENTAN?`<span>${esc(PRESENTAN)}</span>`:""}</div>
+    <svg viewBox="0 0 640 260" fill="none" aria-hidden="true">
+      <path class="draw" d="M0 210 C60 200 90 120 150 140 S240 230 300 150 S400 40 460 90 S560 170 640 60" stroke="#e8e4a0" stroke-width="4" stroke-linecap="round"/>
+      <path class="draw" d="M0 235 C80 225 120 180 190 190 S300 215 370 170 S500 120 640 130" stroke="#79a84a" stroke-width="3" stroke-linecap="round"/>
+      <line x1="0" x2="640" y1="95" y2="95" stroke="#fff" stroke-opacity=".6" stroke-dasharray="6 6"/>
+      <circle class="dot" cx="640" cy="60" r="8" fill="#e8e4a0"/><circle class="dot" cx="640" cy="130" r="6" fill="#79a84a"/>
+    </svg>`);
+}
+function slidePreguntas(){
+  const q=[["¿Los datos que usamos para decidir son suficientes y oportunos?","Calidad del dato"],["¿Qué lotes tienen hoy mayor riesgo hídrico?","Condición productiva"],["¿Qué condiciones críticas siguen requiriendo intervención?","Gestión de alertas"],["¿Cuánto producto almacenado está expuesto a riesgo?","Almacenamiento"],["¿Qué stock está mejor para una decisión comercial?","Resultado comercial"]];
+  return wrap("",head("El propósito","Cinco preguntas de <em>gestión</em>")+`<div class="qs">${q.map((x,i)=>`<div class="panel q rvx" style="--i:${i+2}"><span class="n">${i+1}</span><span>${x[0]}</span><span class="t">${x[1]}</span></div>`).join("")}</div>`);
+}
+function slideCadena(){
+  const n=[["📡","Sensor y fuente","Telemetría, clima, silos, cotizaciones"],["🔍","Calidad del dato","¿Llegó completo y a tiempo?"],["🌱","Condición","Humedad, temperatura, stock"],["🔔","Alerta","Regla que detecta el desvío"],["🛠️","Atención","Quién la atiende y cuándo"],["💲","Impacto","Operativo y económico"],["✅","Decisión","Qué hacer primero"]];
+  return wrap("",head("Del dato a la acción","De sensor a <em>decisión</em>")+`
+    <div class="chain"><div class="rail"><i></i></div>${n.map((x,i)=>`<div class="node" style="--i:${i}"><div class="ic">${x[0]}</div><h5>${x[1]}</h5><p>${x[2]}</p></div>`).join("")}</div>
+    <div class="callout rv" style="--i:9"><b>Cada eslabón puede fallar.</b> Por eso el tablero mide primero si el dato es confiable, y recién después qué le pasa al lote, al silo o al mercado. Una entidad sin datos suficientes nunca se considera «segura».</div>`);
+}
+function slideFuentes(){
+  const g=[["Telemetría","dispositivos · humedad del suelo y del aire · temperatura · precipitación · hora medida y recibida"],["Silos","capacidad · humedad y temperatura del grano · movimientos · stock"],["Alertas","severidad · activación · atención · resolución"],["Economía","cotizaciones · divisas · insumos · margen por hectárea · índice de venta"]];
+  const dv=["cobertura de telemetría","sensores sin actividad","latencia de recepción","jornadas-lote cumplidas","tiempo bajo umbral","tiempo medio de atención","alertas vencidas","toneladas bajo riesgo","utilización de capacidad","cobertura comercial"];
+  return wrap("",head("Punto de partida","Lo que ya sabe <em>Agrónoma</em>")+`
+    <p class="lead rv" style="--i:2">El tablero no reemplaza lo operativo ni muestra todos los datos: transforma información existente en objetivos, KPI, metas y señales visuales.</p>
+    <div class="cols2">
+      <div style="display:flex;flex-direction:column;gap:14px">${g.map((x,i)=>`<div class="panel grp rvx" style="--i:${i+3}"><h5>${x[0]}</h5><div style="font-size:15px;margin-top:6px;line-height:1.45;color:var(--c200)">${x[1]}</div></div>`).join("")}</div>
+      <div class="panel grp rv" style="--i:4"><h5>Lo que el tablero deriva</h5><div class="chips">${dv.map((x,i)=>`<span class="chip d rv" style="--i:${i+6}">${x}</span>`).join("")}</div>
+      <div style="margin-top:18px;font-size:14.5px;color:var(--mut);line-height:1.5">Sin inventar fuentes nuevas: solo se agrega información que Agrónoma ya registra. Lo único nuevo en el servicio de silos es el historial de mediciones de temperatura y humedad del grano.</div></div>
+    </div>`);
+}
+function slideObjetivos(){
+  return wrap("",head("Diseño del tablero","Cinco objetivos <em>SMART</em>")+`
+    <div class="objs">${D.objetivos.map((o,i)=>`<div class="panel obj rvx" style="--i:${i+2}">
+      <div class="p"><small>Objetivo ${i+1} · ${esc(o.perspectiva)}</small>${esc(o.nombre)}</div>
+      <div class="s">${esc(o.smart)}</div><div style="justify-self:end">${pill(o.estado)}</div></div>`).join("")}</div>`);
+}
+function slideAnatomia(){
+  const k=kp("1.1")||D.kpis.find(x=>x.meta)||D.kpis[0];
+  const L=[["Título explícito","Dice <b>qué evoluciona y en qué plazo</b>, no solo el nombre del indicador."],["Estado","<b>Cumple</b> o <b>no cumple</b>, y en ese caso cuán grave: leve, medio o crítico."],["Meta clara","Valor objetivo y <b>cuánto falta o sobra</b>. La meta es explícita, nunca implícita."],["Evolución diaria","Una barra por día, coloreada según el cumplimiento de ese día, con la <b>línea de meta</b>."],["Progreso","<b>Días en meta</b> y comparación entre la primera y la segunda mitad del período."]];
+  return wrap("",head("Cómo se lee","Anatomía de un <em>KPI</em>")+`
+    <div class="anat"><div style="padding-left:16px">${kpiCard(k,2,true)}</div>
+    <div><div class="legend">${L.map((x,i)=>`<div class="l rvx" style="--i:${i+3}"><i>${i+1}</i><div>${x[1]}</div></div>`).join("")}</div>
+    <div class="panel sev rv" style="--i:9"><h5>Severidad según la distancia a la meta</h5><div class="sevrow">${["ok","leve","medio","critico","insuficiente","desactualizado"].map(pill).join("")}</div>
+    <div style="font-size:13.5px;color:var(--mut);margin-top:10px;line-height:1.45">Cada KPI tiene su propio corte (por ejemplo, para cobertura de telemetría: leve hasta 5 puntos de la meta, medio hasta 15, crítico por encima). Un dato ausente se muestra en gris: <b>nunca</b> como resultado favorable.</div></div></div></div>`);
+}
+function apoyoPanel(o,idx,i){
+  const ap=D.kpis.filter(k=>k.id.startsWith((idx+1)+".")&&!o.kpis.includes(k.id));
+  if(!ap.length) return "";
+  const v=k=>k.valor==null?"—":nf(k.valor)+(k.unidad==="%"?" %":" "+k.unidad);
+  return `<div class="panel kpi rv" style="--i:${i}"><h4 style="min-height:0">Indicadores de apoyo</h4>
+    <div class="meta" style="margin-bottom:6px">Sin meta propia: explican el resultado de los KPI.</div>
+    ${ap.map(k=>`<div class="ap"><span>${esc(k.id)} · ${esc(k.nombre)}${k.tipo?`<em>${esc(k.tipo)}</em>`:""}</span><b>${esc(v(k))}</b></div>`).join("")}</div>`;
+}
+function slideObjetivo(o,idx){
+  const ks=o.kpis.map(kp).filter(Boolean);
+  const peor=[...ks].sort((a,b)=>(PESO[b.estado]??0)-(PESO[a.estado]??0))[0];
+  const dec=peor&&(peor.decision||"");
+  const extra=ks.length<3?apoyoPanel(o,idx,ks.length+3):"";
+  const cols=Math.min(3,ks.length+(extra?1:0))||1;
+  return wrap("",`<div class="kick rv">Objetivo ${idx+1} · ${esc(o.perspectiva)}</div>
+    <h2 class="rv sm" style="--i:1">${esc(o.nombre)}</h2>
+    <p class="lead rv" style="--i:2;font-size:16px;max-width:1100px">${esc(o.smart)}</p>
+    <div class="kpis" style="grid-template-columns:repeat(${cols},1fr)">${ks.map((k,i)=>kpiCard(k,i+3)).join("")}${extra}</div>
+    ${dec?`<div class="decision rv" style="--i:7"><b>DECISIÓN ASOCIADA${peor&&peor.estado!=="ok"?" · "+esc(peor.id):""}</b>${esc(dec)}</div>`:""}`);
+}
+function slidePrioridad(){
+  const p=(D.prioridad||[]).slice(0,6), col={Alta:"critico","Revisar datos":"insuficiente",Media:"leve",Normal:"ok"};
+  const rows=p.map((e,i)=>`<tr class="rv" style="--i:${i+3}"><td><b>${esc(e.nombre)}</b></td><td>${esc(e.calidad)}</td><td>${esc(e.condicion)}</td><td>${esc(e.exposicion)}</td><td>${esc(e.alertas)}${e.vencidas?` · <span style="color:#f08a8a">${e.vencidas} venc.</span>`:""}</td><td><span class="pill est-${col[e.prioridad]||"info"}"><b>${i===0?"1":"·"}</b>${esc(e.prioridad)}</span></td><td style="color:var(--c200)">${esc(e.accion)}</td></tr>`).join("");
+  return wrap("",head("Dónde actuar primero","Matriz de <em>priorización</em>")+(p.length?`
+    <div class="panel grow rv" style="--i:2;margin-top:20px;padding:10px 14px;overflow:hidden"><table><thead><tr><th>Entidad</th><th>Calidad del dato</th><th>Condición</th><th>Exposición</th><th>Alertas</th><th>Prioridad</th><th>Acción sugerida</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="callout rv" style="--i:9;margin-top:16px;padding:12px 22px;font-size:16px">La prioridad no oculta la falta de información: una entidad con datos insuficientes aparece como <b>«Revisar datos»</b>, no como segura.</div>`
+    :`<div class="callout rv" style="--i:2">No hay entidades para priorizar en este período.</div>`));
+}
+function slideCalidad(){
+  const L=D.lecturas||{}, r=esReal();
+  return wrap("",head("Honestidad de los datos",r?"Datos de la <em>cuenta</em>":"Datos <em>simulados</em> y reales")+`
+    <p class="lead rv" style="--i:2">Período medido: <b>${dia(D.periodo.desde)} al ${dia(D.periodo.hasta)}</b> (${D.periodo.dias} días) · Origen: <b>${r?"datos de la cuenta":"escenario de demostración simulado"}</b></p>
+    <div class="stats">
+      <div class="panel stat rv" style="--i:3"><div class="v" data-count="${L.total||0}" data-dec="0">${nf(L.total||0)}</div><div class="k">lecturas de sensores consideradas por el tablero</div></div>
+      ${r?`<div class="panel stat rv" style="--i:4"><div class="v" data-count="${L.simuladasIncluidas||0}" data-dec="0">${nf(L.simuladasIncluidas||0)}</div><div class="k">lecturas <b>simuladas incluidas</b> en los cálculos</div></div>
+      <div class="panel stat rv" style="--i:5"><div class="v" data-count="${L.simuladasExcluidas||0}" data-dec="0">${nf(L.simuladasExcluidas||0)}</div><div class="k">lecturas simuladas <b>excluidas</b> de los resultados</div></div>`
+      :`<div class="panel stat rv" style="--i:4"><div class="v">100 %</div><div class="k">de los datos de esta versión son <b>simulados</b> (escenario de demostración)</div></div>
+      <div class="panel stat rv" style="--i:5"><div class="v">0</div><div class="k">mediciones reales mezcladas con las simuladas</div></div>`}
+    </div>
+    <div class="rules">${[["Los datos simulados se etiquetan siempre y no se mezclan en silencio con las mediciones reales."],["Un dato ausente se muestra como «datos insuficientes», nunca como un resultado favorable."],["Cada KPI explica de dónde sale y cómo se calcula: fuente, fórmula y meta."],["La vista de calidad del dato permite revisar cobertura, latencia y última conexión antes de confiar en los KPI."]].map((x,i)=>`<div class="panel rule rv" style="--i:${i+6}"><span>✔</span><div>${x[0]}</div></div>`).join("")}</div>`);
+}
+function slideDemo(){
+  const conMeta=D.kpis.filter(k=>k.meta);
+  const ok=conMeta.find(k=>k.estado==="ok");
+  const mal=[...conMeta].filter(k=>["leve","medio","critico"].includes(k.estado)).sort((a,b)=>PESO[b.estado]-PESO[a.estado])[0];
+  const ins=D.kpis.find(k=>k.estado==="insuficiente");
+  const card=(tit,k,vacio)=>`<div class="panel case rv" style="--i:%I%"><h5>${tit}</h5>${k?`<div class="nm">${esc(k.id)} · ${esc(k.titulo||k.nombre)}</div><div class="big">${k.valor==null?"—":nf(k.valor)}<small style="font-size:18px;color:var(--mut);font-weight:500"> ${esc(k.unidad==="%"?"%":k.unidad)}</small></div><div>${pill(k.estado)}</div><div class="meta" style="font-size:13px;color:var(--mut)">${esc(metaTexto(k))} · ${esc(brechaTexto(k))}</div><div style="font-size:13.5px;color:var(--c200);margin-top:4px">${esc(k.decision||"")}</div>`:`<div class="nm" style="color:var(--mut)">${vacio}</div>`}</div>`;
+  const cs=[card("Un KPI dentro de meta",ok,"Ningún KPI cumple la meta en este período."),card("Un KPI fuera de meta",mal,"Ningún KPI está fuera de meta en este período."),card("Un caso con datos insuficientes",ins,"No hay KPI con datos insuficientes en este período: todos se pudieron calcular.")].map((c,i)=>c.replace("%I%",i+3));
+  const P=["Cumplimiento general","Establecimiento","Lote o silo","Tendencia","Alertas y lecturas"];
+  return wrap("",head("En vivo","Recorrido de la <em>demostración</em>")+`<div class="three">${cs.join("")}</div>
+    <h3 class="rv" style="--i:6;font:600 12px 'JetBrains Mono';letter-spacing:.14em;text-transform:uppercase;color:var(--c300);margin-top:26px">Drill-down: del indicador al dato que lo explica</h3>
+    <div class="path">${P.map((x,i)=>`<div class="step rv" style="--i:${i*2+7}">${x}</div>${i<P.length-1?`<span class="arrow rv" style="--i:${i*2+8}">→</span>`:""}`).join("")}</div>`);
+}
+function slideArquitectura(){
+  return wrap("",head("Cómo está hecho","Arquitectura y <em>aportes</em>")+`
+    <div class="arch">
+      <div class="row rv" style="--i:2"><div class="box hl"><b>Frontend React + Vite + Tailwind</b><small>Panel de Agrónoma · nueva ruta /tablero · KPI calculados en el navegador</small></div></div>
+      <div class="vline" style="--i:1"></div>
+      <div class="row rv" style="--i:3"><div class="box"><b>API Gateway</b><small>Autenticación Bearer · aislamiento por cuenta</small></div></div>
+      <div class="vline" style="--i:2"></div>
+      <div class="row">${[["Auth","usuarios y cuentas"],["Campo","sensores y lluvia"],["Silos","stock y mediciones"],["Mercado","cotizaciones e índice"],["Alertas","reglas y ciclo de vida"]].map((x,i)=>`<div class="box rv ${x[0]==="Silos"?"hl":""}" style="--i:${i+4}"><b>${x[0]}</b><small>${x[1]}</small></div>`).join("")}</div>
+    </div>
+    <div class="newrow">
+      <div class="panel rv" style="--i:9"><b>Tablero estratégico</b>5 vistas, 5 objetivos SMART, drill-down y matriz de prioridad.</div>
+      <div class="panel rv" style="--i:10"><b>Historial de silos</b>Nueva tabla y endpoints de mediciones de temperatura y humedad del grano.</div>
+      <div class="panel rv" style="--i:11"><b>Subdominio con sesión</b>Acceso desde el panel al tablero con la cuenta ya iniciada. 19 pruebas automáticas.</div>
+    </div>`);
+}
+function slideConclusiones(){
+  return wrap("",head("Cierre","Conclusiones y <em>límites</em>")+`
+    <div class="two">
+      <div class="panel col rv" style="--i:2"><h3>Lo que demuestra</h3><ul>
+        <li>El ciclo completo: objetivo → KPI → medición → meta → desvío → causa → decisión.</li>
+        <li>Metas explícitas, severidad y evolución diaria en cada KPI.</li>
+        <li>Calidad del dato como primer filtro de confianza.</li>
+        <li>Separación clara entre datos reales y simulados.</li></ul></div>
+      <div class="panel col rv" style="--i:3"><h3>Límites y próximos pasos</h3><ul>
+        <li>Ventana de 15 días: evolución diaria, sin comparación interanual.</li>
+        <li>Sin sensores físicos: las lecturas simuladas se rotulan y se excluyen.</li>
+        <li>Los cortes de severidad los definió el equipo para este trabajo.</li>
+        <li>Siguiente: registrar la intervención realizada y la decisión adoptada.</li></ul></div>
+    </div>`);
+}
+function slideCierre(){
+  return wrap("end",`<div class="kick rv">Trabajo práctico final · INFI</div><h2 class="rv" style="--i:1">¿Preguntas?</h2>
+    <p class="lead rv" style="--i:3;margin-top:18px">Tablero Estratégico de Desempeño Agroproductivo · Agrónoma DSS</p>`);
+}
+
+/* ═════════ Motor de la presentación ═════════ */
+let slides=[], cur=0;
+function build(){
+  const html=[slidePortada(),slidePreguntas(),slideCadena(),slideFuentes(),slideObjetivos(),slideAnatomia(),
+    ...D.objetivos.map(slideObjetivo),slidePrioridad(),slideCalidad(),slideDemo(),slideArquitectura(),slideConclusiones(),slideCierre()];
+  deck.innerHTML=html.join("");
+  slides=[...deck.children];
+  const b=document.getElementById("badge"), L=D.lecturas||{};
+  if(esReal()){b.className="real";b.textContent="Datos de la cuenta"+(L.simuladasIncluidas?` · incluye ${L.simuladasIncluidas} simuladas`:"")}
+  else{b.className="sim";b.textContent="Datos simulados · demostración"}
+  go(Math.min(cur,slides.length-1),true);
+}
+function counters(el){
+  el.querySelectorAll("[data-count]").forEach(n=>{
+    const to=+n.dataset.count, dec=+n.dataset.dec||0;
+    if(matchMedia("(prefers-reduced-motion:reduce)").matches){n.textContent=nf(to,dec);return}
+    const t0=performance.now()+500, dur=1100;
+    const f=t=>{const p=Math.max(0,Math.min(1,(t-t0)/dur)),e=1-Math.pow(1-p,3);n.textContent=nf(to*e,dec);if(p<1)requestAnimationFrame(f)};
+    n.textContent=nf(0,dec);requestAnimationFrame(f);
+  });
+}
+function go(i,silent){
+  cur=Math.max(0,Math.min(slides.length-1,i));
+  slides.forEach((s,j)=>{s.classList.toggle("on",j===cur);s.classList.toggle("prev",j<cur)});
+  if(!silent) history.replaceState(null,"","#"+(cur+1));
+  document.getElementById("bar").style.width=((cur+1)/slides.length*100)+"%";
+  document.getElementById("count").textContent=(cur+1)+" / "+slides.length;
+  counters(slides[cur]);
+}
+function fit(){const s=Math.min(innerWidth/1280,innerHeight/720);stage.style.transform=`scale(${s})`}
+addEventListener("resize",fit);fit();
+prev.onclick=()=>go(cur-1);next.onclick=()=>go(cur+1);
+addEventListener("keydown",e=>{
+  if(["ArrowRight","PageDown"," ","Enter"].includes(e.key)){e.preventDefault();go(cur+1)}
+  else if(["ArrowLeft","PageUp","Backspace"].includes(e.key)){e.preventDefault();go(cur-1)}
+  else if(e.key==="Home")go(0); else if(e.key==="End")go(slides.length-1);
+  else if(e.key==="f"||e.key==="F")pantalla(); else if(e.key==="d"||e.key==="D")file.click();
+});
+let tx=null;addEventListener("touchstart",e=>tx=e.touches[0].clientX,{passive:true});
+addEventListener("touchend",e=>{if(tx==null)return;const d=e.changedTouches[0].clientX-tx;if(Math.abs(d)>50)go(cur+(d<0?1:-1));tx=null});
+function pantalla(){document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.()}
+fs.onclick=pantalla;
+
+/* ═════════ Carga de datos reales ═════════ */
+let tt;function toast(m){const t=document.getElementById("toast");t.textContent=m;t.classList.add("show");clearTimeout(tt);tt=setTimeout(()=>t.classList.remove("show"),4500)}
+function validar(j){
+  if(!j||typeof j!=="object") return "el archivo no es un resumen del tablero";
+  if(!["cuenta","simulado"].includes(j.origen)) return "falta el origen de los datos (cuenta o simulado)";
+  if(!Array.isArray(j.kpis)||!j.kpis.length||!Array.isArray(j.objetivos)||!j.periodo) return "faltan KPI, objetivos o el período";
+  return null;
+}
+async function cargar(f){
+  try{
+    const j=JSON.parse(await f.text()), err=validar(j);
+    if(err){toast("No se pudo cargar: "+err+".");return}
+    D=j;build();
+    toast(j.origen==="cuenta"?"Datos de la cuenta cargados ("+dia(j.periodo.desde)+" al "+dia(j.periodo.hasta)+").":"Se cargó un resumen SIMULADO: la presentación lo rotula como tal.");
+  }catch{toast("No se pudo leer el archivo: no es un JSON válido.")}
+}
+load.onclick=()=>file.click();
+file.onchange=()=>{if(file.files[0])cargar(file.files[0]);file.value=""};
+addEventListener("dragover",e=>{e.preventDefault();drop.classList.add("show")});
+addEventListener("dragleave",e=>{if(!e.relatedTarget)drop.classList.remove("show")});
+addEventListener("drop",e=>{e.preventDefault();drop.classList.remove("show");const f=e.dataTransfer.files[0];if(f)cargar(f)});
+
+if(!D){document.body.innerHTML='<p style="padding:40px;font:16px Inter;color:#fff">Falta el escenario de respaldo.</p>'}
+else{build();const h=parseInt(location.hash.slice(1));if(h)go(h-1,true)}
+</script>
+</body>
+</html>
