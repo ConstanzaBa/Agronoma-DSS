@@ -13,7 +13,8 @@ Agrónoma es un **Sistema de Soporte a la Toma de Decisiones (DSS)** orientado a
 
 ### Tableros
 - **Presentación:** [agronoma.site/presentaciones/infi.html](https://agronoma.site/presentaciones/infi.html)
-- **Informe de tableros:** 
+- **Requerimientos del Tablero:** [Requerimientos Tablero Estratégico Agrónoma DSS.pdf](https://agronoma.site/informes/Requerimientos%20Tablero%20Estrat%C3%A9gico%20Agr%C3%B3noma%20DSS.pdf)
+- **Anexo de Objetivos y KPI:** [Anexo - Objetivos y KPI del Tablero Agroproductivo.pdf](https://agronoma.site/informes/Anexo%20-%20Objetivos%20y%20KPI%20del%20Tablero%20Agroproductivo.pdf)
 
 ## Proyecto académico
 
