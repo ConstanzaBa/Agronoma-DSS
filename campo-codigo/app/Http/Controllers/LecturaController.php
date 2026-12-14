@@ -135,7 +135,7 @@ class LecturaController extends Controller
      * umbrales que usa RecepcionLecturas::estado() (HUMEDAD_CRITICA / HUMEDAD_ADVERTENCIA), así «warning» y «critical»
      * producen de verdad ese estado en el lote.
      */
-    private function lecturaSimulada(string $escenario, int $secuencia): array
+    public function lecturaSimulada(string $escenario, int $secuencia): array
     {
         $critica = (float) config('agrotech.humedad_critica');
         $advertencia = (float) config('agrotech.humedad_advertencia');

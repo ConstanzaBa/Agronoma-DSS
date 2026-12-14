@@ -13,6 +13,7 @@ use App\Http\Controllers\EstablecimientoController;
 use App\Http\Controllers\EstablecimientoInternoController;
 use App\Http\Controllers\EventosInternoController;
 use App\Http\Controllers\LecturaController;
+use App\Http\Controllers\LecturasAutomaticasInternoController;
 use App\Http\Controllers\LoteController;
 use App\Http\Controllers\LluviaController;
 use App\Http\Controllers\SimuladorController;
@@ -73,6 +74,7 @@ Route::middleware('gateway')->group(function () {
     Route::get('/interno/establecimientos/{id}/pertenece/{cuenta_id}', [EstablecimientoInternoController::class, 'pertenece'])->whereNumber('cuenta_id');
     Route::post('/interno/cuentas', [CuentaInternaController::class, 'store']);
     Route::post('/interno/despachar-eventos', [EventosInternoController::class, 'despachar']);
+    Route::post('/interno/generar-lecturas', [LecturasAutomaticasInternoController::class, 'generar']);
     Route::post('/interno/marcar-codigos-vencidos', [CodigoEstanciaInternoController::class, 'marcarVencidos']);
     Route::post('/interno/empleados/registrar', [EmpleadoInternoController::class, 'registrar']);
     Route::delete('/interno/empleados/usuario/{id}/registro', [EmpleadoInternoController::class, 'compensar']);
