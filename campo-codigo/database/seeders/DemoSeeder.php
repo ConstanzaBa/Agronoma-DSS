@@ -28,8 +28,8 @@ class DemoSeeder extends Seeder
     /** Los otros servicios (Silos, Mercado, Alertas) usan estos ids de forma fija. */
     private const CULTIVOS = ['soja' => 1, 'maíz' => 2, 'trigo' => 3, 'girasol' => 4];
 
-    /** 24 lecturas por sensor, una cada 3 horas; la última, 12 minutos antes de ejecutar el seeder. */
-    private const LECTURAS = 24;
+    /** 120 lecturas por sensor (15 días), una cada 3 horas; la última, 12 minutos antes de ejecutar el seeder. */
+    private const LECTURAS = 120;
     private const SEPARACION_HORAS = 3;
 
     /** Humedad de suelo (%) por sensor, de la más vieja a la más reciente. Alertas usa los mismos valores. */
@@ -43,6 +43,21 @@ class DemoSeeder extends Seeder
         // Lote 4 · girasol · optimal
         4 => [29.6, 29.5, 29.7, 29.4, 29.3, 29.5, 29.2, 29.0, 29.1, 28.9, 29.0, 28.8, 28.9, 28.7, 28.8, 28.6, 28.7, 28.5, 28.6, 28.4, 28.5, 28.3, 28.4, 28.4],
     ];
+
+    /**
+     * Histórico previo (96 lecturas = 12 días, 3 h entre lecturas) que precede a HUMEDAD. Empalma sin saltos con la
+     * primera lectura de HUMEDAD y respeta las alertas: lote 1 baja de 25 en la lectura 45 y se recupera con la lluvia
+     * del día -9; lote 2 nunca baja de 25 antes de HUMEDAD; lote 3 llega a 25,3 y cruza 25 con la 1.ª lectura de HUMEDAD.
+     */
+    private const HUMEDAD_PREVIA = [
+        1 => [31.8, 31.7, 31.4, 31.2, 31.1, 31.0, 31.0, 30.8, 30.6, 30.3, 30.1, 30.0, 29.9, 29.9, 29.7, 29.5, 29.3, 29.1, 28.9, 28.9, 28.8, 28.6, 28.4, 28.2, 28.0, 27.8, 27.8, 27.7, 27.5, 27.3, 27.1, 26.9, 26.7, 26.7, 26.6, 26.4, 26.2, 26.0, 25.8, 25.7, 25.6, 25.5, 25.3, 25.1, 23.9, 23.6, 23.4, 23.2, 23.0, 29.4, 29.3, 29.1, 29.0, 29.0, 29.0, 29.0, 29.0, 28.8, 28.7, 28.6, 28.6, 28.7, 28.7, 28.6, 28.5, 28.4, 28.3, 28.3, 28.4, 28.4, 28.3, 28.2, 28.1, 28.0, 28.0, 28.0, 28.1, 28.0, 27.9, 27.8, 27.7, 27.7, 27.7, 27.7, 27.7, 27.6, 27.4, 27.4, 27.4, 27.4, 27.4, 27.4, 27.3, 27.2, 30.6, 32.9],
+        2 => [30.8, 30.6, 30.5, 30.4, 30.4, 30.4, 30.3, 30.1, 29.9, 29.8, 29.7, 29.7, 29.7, 29.6, 29.4, 29.2, 29.1, 29.0, 29.0, 29.0, 28.9, 28.7, 28.5, 28.4, 28.3, 28.3, 28.3, 28.2, 28.0, 27.8, 27.7, 27.6, 27.6, 27.6, 27.5, 27.3, 27.1, 27.0, 26.9, 26.9, 26.8, 32.2, 32.1, 31.9, 31.7, 31.6, 31.6, 31.5, 31.4, 31.2, 31.0, 30.8, 30.8, 30.7, 30.7, 30.5, 30.3, 30.1, 30.0, 29.9, 29.8, 29.8, 29.6, 29.4, 29.2, 29.1, 29.0, 29.0, 28.9, 28.8, 28.6, 28.4, 28.2, 28.1, 28.1, 28.0, 27.9, 27.7, 27.5, 27.3, 27.3, 27.2, 27.1, 27.0, 26.8, 26.6, 26.5, 26.4, 26.3, 28.6, 28.5, 28.3, 28.1, 28.0, 27.9, 27.8],
+        3 => [34.0, 33.8, 33.8, 33.8, 33.7, 33.6, 33.5, 33.3, 33.2, 33.1, 33.1, 33.1, 33.0, 32.8, 32.6, 32.5, 32.5, 32.5, 32.4, 32.3, 32.2, 32.0, 31.9, 31.8, 31.8, 31.8, 31.7, 31.5, 31.4, 31.2, 31.2, 31.2, 31.2, 31.1, 30.9, 30.7, 30.6, 30.6, 30.6, 30.5, 30.4, 30.2, 30.1, 30.0, 29.9, 29.9, 29.9, 29.8, 29.6, 29.4, 29.3, 29.3, 29.3, 29.2, 29.1, 29.0, 28.8, 28.7, 28.6, 28.6, 28.6, 28.5, 28.3, 28.2, 28.0, 28.0, 28.0, 28.0, 27.8, 27.7, 27.5, 27.4, 27.4, 27.4, 27.3, 27.2, 27.0, 26.9, 26.8, 26.7, 26.7, 26.7, 26.6, 26.4, 26.2, 26.1, 26.1, 26.1, 26.0, 25.9, 25.8, 25.6, 25.5, 25.4, 25.4, 25.3],
+        4 => [31.4, 31.3, 31.2, 31.2, 31.1, 30.9, 30.7, 30.6, 30.6, 30.6, 30.5, 30.4, 30.3, 30.1, 30.0, 29.9, 29.9, 29.9, 29.8, 29.6, 29.4, 29.3, 29.2, 29.2, 29.1, 34.0, 33.9, 33.7, 33.6, 33.6, 33.6, 33.5, 33.4, 33.3, 33.1, 33.0, 32.9, 32.9, 32.9, 32.8, 32.6, 32.4, 32.3, 32.3, 32.3, 32.2, 32.1, 32.0, 31.8, 31.7, 31.6, 31.6, 31.6, 31.5, 31.3, 31.1, 31.0, 31.0, 31.0, 30.9, 30.8, 30.7, 30.5, 30.4, 30.4, 30.3, 30.3, 30.2, 30.0, 29.8, 29.7, 29.7, 29.7, 29.6, 29.5, 29.3, 29.2, 29.1, 29.1, 29.0, 28.9, 31.2, 31.1, 30.9, 30.8, 30.8, 30.8, 30.7, 30.6, 30.4, 30.2, 30.1, 30.1, 30.1, 30.0, 29.8],
+    ];
+
+    /** Lluvia (mm) que registró el sensor en el histórico previo: [sensor => [lectura (1..96) => mm]]. Coincide con registros_lluvia. */
+    private const LLUVIA_LECTURA = [1 => [50 => 8.5], 2 => [42 => 14.5, 90 => 6.0], 3 => [], 4 => [26 => 11.5, 82 => 9.0]];
 
     public function run(): void
     {
@@ -187,7 +202,7 @@ class DemoSeeder extends Seeder
         ];
 
         foreach ($lotes as [$id, $nombre, $cultivo, $variedad, $ha, $poligono, $sensor]) {
-            $ultima = self::HUMEDAD[$sensor][self::LECTURAS - 1];
+            $ultima = self::HUMEDAD[$sensor][array_key_last(self::HUMEDAD[$sensor])];
 
             DB::table('lotes')->insert([
                 'id' => $id,
@@ -239,7 +254,9 @@ class DemoSeeder extends Seeder
 
         $filas = [];
 
-        foreach (self::HUMEDAD as $dispositivoId => $serie) {
+        foreach (self::HUMEDAD as $dispositivoId => $recientes) {
+            $serie = array_merge(self::HUMEDAD_PREVIA[$dispositivoId], $recientes);   // 96 previas + 24 recientes
+
             $loteId = $dispositivoId;   // sensores 1..4 pertenecen a los lotes 1..4
 
             foreach ($serie as $i => $humedad) {
@@ -257,7 +274,7 @@ class DemoSeeder extends Seeder
                     'humedad_suelo_pct' => $humedad,
                     'humedad_aire_pct' => round(60 - 18 * $ciclo + $dispositivoId, 2),
                     'temperatura_c' => round(19 + 7 * $ciclo + 0.3 * $dispositivoId, 2),
-                    'precipitacion_mm' => 0,
+                    'precipitacion_mm' => self::LLUVIA_LECTURA[$dispositivoId][$secuencia] ?? 0,
                     'medido_en' => $medido,
                     'recibido_en' => $medido->addSeconds(4),
                 ];
