@@ -536,3 +536,84 @@ Cada directorio principal corresponde a un componente de la arquitectura; la sep
 | Alertas | [https://alertas.agronoma.site](https://alertas.agronoma.site) |
 
 El frontend se comunica exclusivamente con el **API Gateway**. Los demás subdominios corresponden a servicios internos y no forman parte de la superficie de acceso del cliente.
+
+## Tablero Estratégico de Desempeño Agroproductivo
+
+Agrónoma incorpora un **Tablero Estratégico de Desempeño Agroproductivo** que transforma datos de Campo, Silos, Alertas y Mercado en objetivos, KPI e indicadores orientados a priorizar decisiones.
+
+El tablero diferencia entre:
+
+- **Objetivo SMART:** define el resultado estratégico esperado, su meta y su horizonte temporal.
+- **KPI:** mide directamente el cumplimiento de un objetivo estratégico. Tiene fórmula, unidad, meta, severidad, frecuencia, horizonte temporal y una decisión asociada.
+- **Indicador de apoyo:** aporta contexto para explicar un KPI o facilitar una decisión, pero no tiene una meta estratégica propia.
+
+En total se utilizan **5 objetivos SMART, 9 KPI y 8 indicadores de apoyo**.
+
+### O1 · Confiabilidad de la información
+
+**Objetivo SMART:** mantener al menos el **95 % de las lecturas esperadas durante los últimos 7 días** y no superar el **5 % de sensores sin actividad** en cada medición diaria.
+
+**KPI**
+- **1.1 · Cobertura de telemetría:** porcentaje de franjas esperadas que recibieron una lectura válida. **Meta ≥ 95 % · ventana móvil de 7 días.**
+- **1.2 · Sensores sin actividad:** porcentaje de sensores activos que no transmitieron dentro del intervalo esperado. **Meta ≤ 5 % · estado actual.**
+
+**Indicador de apoyo**
+- **1.3 · Latencia de telemetría (P95):** percentil 95 del tiempo transcurrido entre medición y recepción. Se mide diariamente y muestra una tendencia de 7 días.
+
+### O2 · Control hídrico
+
+**Objetivo SMART:** conseguir que al menos el **90 % de las jornadas-lote evaluables de los últimos 15 días** transcurran sin una condición hídrica crítica sostenida sin atención.
+
+**KPI**
+- **2.1 · Jornadas-lote sin condición crítica sostenida:** proporción de jornadas-lote evaluables sin humedad inferior al 15 % durante 6 horas o más sin atención. **Meta ≥ 90 % · ventana móvil de 15 días.**
+
+**Indicadores de apoyo**
+- **2.2 · Horas bajo umbral crítico:** tiempo acumulado con humedad del suelo inferior al 15 %.
+- **2.3 · Recurrencia hídrica:** cantidad de alertas de humedad y falta de lluvia durante el período.
+
+### O3 · Respuesta ante condiciones críticas
+
+**Objetivo SMART:** atender dentro de **24 horas al menos el 90 % de las alertas críticas evaluables durante los últimos 30 días** y no mantener ninguna alerta crítica sin atender durante más de **48 horas**.
+
+**KPI**
+- **3.1 · Alertas críticas atendidas en 24 h:** porcentaje de críticas evaluables atendidas dentro del plazo. **Meta ≥ 90 % · ventana móvil de 30 días.**
+- **3.2 · Tiempo medio de atención:** promedio de horas entre el inicio de la condición crítica y su atención. **Meta ≤ 24 h · ventana móvil de 30 días.**
+- **3.3 · Backlog crítico vencido:** cantidad de alertas críticas abiertas durante más de 48 horas. **Meta = 0 · estado actual.**
+
+### O4 · Riesgo de almacenamiento
+
+**Objetivo SMART:** mantener al menos el **95 % de las toneladas almacenadas en condición segura** y conseguir que toda condición crítica de almacenamiento genere una alerta durante la misma jornada.
+
+**KPI**
+- **4.1 · Toneladas en condición segura:** porcentaje del stock con medición vigente y sin condición crítica. **Meta ≥ 95 % · estado actual con tendencia de 7 días.**
+- **4.4 · Condiciones críticas alertadas el mismo día:** porcentaje de episodios críticos que generaron una alerta durante la misma jornada. **Meta = 100 % · ventana móvil de 30 días.**
+
+**Indicadores de apoyo**
+- **4.2 · Toneladas bajo riesgo:** stock almacenado en silos con condición crítica.
+- **4.3 · Utilización de capacidad:** relación entre stock actual y capacidad disponible.
+
+### O5 · Cobertura para la decisión comercial
+
+**Objetivo SMART:** disponer de **cotización vigente e índice de venta vigente para el 100 % del stock actual**.
+
+**KPI**
+- **5.1 · Cobertura comercial del stock:** porcentaje del stock con cotización de hasta 3 días e índice de venta de hasta 7 días. **Meta = 100 % · estado actual con tendencia de 7 días.**
+
+**Indicadores de apoyo**
+- **5.2 · Toneladas con señal de venta:** stock cuyo último índice recomienda revisar una oportunidad de venta.
+- **5.3 · Valor de referencia del stock:** valor estimado según toneladas almacenadas y última cotización disponible.
+- **5.4 · Margen esperado por hectárea:** ingreso estimado neto de retenciones y costes considerados por Mercado.
+
+### Metas, evolución y severidad
+
+Los KPI no se presentan únicamente como valores aislados. Cada resultado se compara con una **meta explícita** y, cuando corresponde, se representa mediante estados de **cumplimiento, desvío leve, medio o crítico**.
+
+La evolución temporal también es explícita. Cada KPI utiliza el horizonte correspondiente al proceso que mide: **estado actual, 7, 15 o 30 días**. La frecuencia de medición, la vigencia del dato y el horizonte de evaluación son conceptos independientes.
+
+El tablero complementa los KPI con **evolución gráfica, comparación con la meta, detalle progresivo (drill-down) y una matriz de priorización**, de modo que un desvío pueda relacionarse con el lote, silo, lectura o alerta que lo explica y con la decisión asociada.
+
+### Telemetría de Campo
+
+Agrónoma no dispone actualmente de sensores físicos. Campo utiliza sensores operativos simulados cuya telemetría forma parte de los datos de la cuenta. Esto es independiente del **Modo demostración del Tablero**, que utiliza un conjunto de datos alternativo y claramente identificado.
+
+
